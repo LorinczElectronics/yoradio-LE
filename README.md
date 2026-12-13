@@ -15,7 +15,7 @@
 | ◉ | **Now playing** | A 256 × 64 SSD1322 OLED layout with station and track information, plus live stream details when available. |
 | ▥ | **Audio visualization** | Switch between segmented stereo VU meters and an FFT spectrum display. |
 | ≋ | **Sound controls** | A new 9 band graphic equalizer for I²S playback. |
-| ▶ | **Streaming** | MP3, AAC, FLAC, Ogg FLAC, Opus and HLS. FLAC streaming requires the [32 KiB TCP receive window](#flac-streaming-setup). |
+| ▶ | **Streaming** | MP3, AAC, AAC+, AAC Stereo. FLAC, Ogg FLAC, Opus and HLS. FLAC streaming requires the [32 KiB TCP receive window](#flac-streaming-setup). |
 | ◈ | **Web player** | A teal browser interface for station selection, playback and volume, with stream diagnostics. |
 | ✦ | **Physical controls** | Rotary encoders and optional NeoPixel lighting, with the color adjustable from the web interface. |
 
