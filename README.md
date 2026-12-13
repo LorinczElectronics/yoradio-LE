@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="assets/yoradio-le-banner.png" width="100%" alt="yoRadio LE · Internet radio for ESP32 · SSD1322 OLED and I²S audio">
+  <img src="assets/Banner.png" width="100%" alt="yoRadio LE · Internet radio for ESP32 · SSD1322 OLED and I²S audio">
 </div>
 
 # yoRadio LE
