@@ -8,6 +8,8 @@
 
 **Firmware version 1.0.0** · Based on upstream yoRadio v0.9.720.
 
+For detailed firmware changes, bug fixes, and development notes for this version, see the [yoRadio LE changes log](yoradio%20LE%20changes%20log.md).
+
 > [!IMPORTANT]
 > **PSRAM is required for the yoRadio LE reference build.** The firmware uses it for the audio input buffer and decoder workspaces. The recommended board is the [**ESPressif ESP32-DevKitC-VE Wrover**](https://www.espressif.com/en/products/devkits/esp32-devkitc), with **8 MB flash and 8 MB physical PSRAM**. For reliable FLAC and Ogg FLAC streaming, also build with the [32 KiB TCP receive window](#flac-streaming-setup).
 
