@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="assets/yoradio-le-enclosure-banner.png" width="100%" alt="yoRadio LE enclosure render with a teal OLED and illuminated rotary knobs">
+  <img src="assets/yoradio-le-enclosure-wordmark.png" width="100%" alt="yoRadioLE wordmark above the radio enclosure with a teal OLED and illuminated rotary knobs">
 </div>
 
 # yoRadio LE
