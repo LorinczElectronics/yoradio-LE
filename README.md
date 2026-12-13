@@ -48,3 +48,5 @@ Open [yoRadio/yoRadio.ino](yoRadio/yoRadio.ino) in Arduino IDE. The [upstream fl
 ## Credits and license
 
 Based on [yoRadio by e2002 and its contributors](https://github.com/e2002/yoradio). The upstream project is distributed under the [GNU General Public License v3.0](LICENSE).
+
+Thanks to the contributors to the [yoRadio Maestro variant](https://github.com/RSZ-Nld/YoRadio), whose work also contributed to yoRadio LE.
