@@ -1,3 +1,4 @@
+#include <atomic>
 #ifndef player_h
 #define player_h
 
@@ -15,7 +16,7 @@
   #define PLQ_SEND_DELAY pdMS_TO_TICKS(1000) //portMAX_DELAY
 #endif
 
-enum playerRequestType_e : uint8_t { PR_PLAY = 1, PR_STOP = 2, PR_PREV = 3, PR_NEXT = 4, PR_VOL = 5, PR_CHECKSD = 6, PR_VUTONUS = 7, PR_BURL = 8, PR_TOGGLE = 9 };
+enum playerRequestType_e : uint8_t { PR_PLAY = 1, PR_STOP = 2, PR_PREV = 3, PR_NEXT = 4, PR_VOL = 5, PR_CHECKSD = 6, PR_VUTONUS = 7, PR_BURL = 8, PR_TOGGLE = 9, PR_SDSEEK = 10 };
 struct playerRequestParams_t
 {
   playerRequestType_e type;
@@ -27,15 +28,25 @@ enum plStatus_e : uint8_t{ PLAYING = 1, STOPPED = 2 };
 class Player: public Audio {
   private:
     uint32_t    _volTicks;   /* delayed volume save  */
+    std::atomic<int> _pendingVolume{-1};
     bool        _volTimer;   /* delayed volume save  */
     uint32_t    _resumeFilePos;
     plStatus_e  _status;
     //char        _plError[PLERR_LN];
   private:
     void _stop(bool alreadyStopped = false);
-    void _play(uint16_t stationId);
+    void _play(uint16_t stationId, bool recovery = false);
+    void cancelRecovery();
+    void scheduleRecovery();
+    void serviceRecovery();
+    bool _webPlaybackRequested=false, _retryPending=false, _healthyTracking=false;
+    uint8_t _retryAttempts=0;
+    uint16_t _retryStation=0;
+    uint32_t _retryDueMs=0, _healthySinceMs=0;
     void _loadVol(uint8_t volume);
     bool _hasError;
+    bool _unsupportedFormat=false;
+    uint16_t _sdSkipped=0;
   public:
     bool lockOutput = true;
     bool resumeAfterUrl = false;
@@ -51,6 +62,8 @@ class Player: public Audio {
     void initHeaders(const char *file);
     void setError();
     void setError(const char *e);
+    void setUnsupportedFormat(const char *detail);
+    String recoveryReport() const;
     //bool hasError() { return strlen(_plError)>0; }
     void sendCommand(playerRequestParams_t request);
     void resetQueue();
@@ -63,7 +76,8 @@ class Player: public Audio {
     void next();
     void toggle();
     void stepVol(bool up);
-    void setVol(uint8_t volume);
+    void setVol(int volume);
+    uint8_t requestedVolume() const;
     uint8_t volToI2S(uint8_t volume);
     void stopInfo();
     void setOutputPins(bool isPlaying);

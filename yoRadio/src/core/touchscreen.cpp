@@ -155,10 +155,6 @@ void TouchScreen::loop(){
       }
     }
     if (config.store.dbgtouch) {
-      Serial.print(", x = ");
-      Serial.print(p.x);
-      Serial.print(", y = ");
-      Serial.println(p.y);
     }
   }else{
     if (wastouched) {/*     END TOUCH     */

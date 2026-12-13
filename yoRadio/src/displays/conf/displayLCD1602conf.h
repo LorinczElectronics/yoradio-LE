@@ -23,7 +23,6 @@
 #define HIDE_HEAPBAR
 #define HIDE_RSSI
 #define HIDE_VU
-#define HIDE_WEATHER
 #define META_MOVE
 
 //#define bootLogoTop     68

@@ -3,6 +3,7 @@
 #include <Arduino.h>
 #include <SPI.h>
 #include <SD.h>
+#include <ctype.h>
 #include "vfs_api.h"
 #include "sd_diskio.h"
 //#define USE_SD
@@ -62,22 +63,22 @@ bool SDManager::_checkNoMedia(const char* path){
 }
 
 bool SDManager::_endsWith (const char* base, const char* str) {
-  int slen = strlen(str) - 1;
-  const char *p = base + strlen(base) - 1;
-  while(p > base && isspace(*p)) p--;
-  p -= slen;
-  if (p < base) return false;
-  return (strncmp(p, str, slen) == 0);
+  if (!base || !str) return false;
+  size_t baseLen = strlen(base), suffixLen = strlen(str);
+  while (baseLen && isspace((unsigned char)base[baseLen - 1])) --baseLen;
+  if (!suffixLen || baseLen < suffixLen) return false;
+  for (size_t i = 0; i < suffixLen; ++i) {
+    if (tolower((unsigned char)base[baseLen - suffixLen + i]) != tolower((unsigned char)str[i])) return false;
+  }
+  return true;
 }
 
 void SDManager::listSD(File &plSDfile, File &plSDindex, const char* dirname, uint8_t levels) {
     File root = sdman.open(dirname);
     if (!root) {
-        Serial.println("##[ERROR]#\tFailed to open directory");
         return;
     }
     if (!root.isDirectory()) {
-        Serial.println("##[ERROR]#\tNot a directory");
         return;
     }
 
@@ -91,25 +92,24 @@ void SDManager::listSD(File &plSDfile, File &plSDindex, const char* dirname, uin
         if (fileName.isEmpty()) break;
         filePath = (char*)malloc(fileName.length() + 1);
         if (filePath == NULL) {
-            Serial.println("Memory allocation failed");
             break;
         }
         strcpy(filePath, fileName.c_str());
-        const char* fn = strrchr(filePath, '/') + 1;
+        const char* slash = strrchr(filePath, '/');
+        const char* fn = slash ? slash + 1 : filePath;
         if (isDir) {
             if (levels && !_checkNoMedia(filePath)) {
                 listSD(plSDfile, plSDindex, filePath, levels - 1);
             }
         } else {
-            if (_endsWith(strlwr((char*)fn), ".mp3") || _endsWith(fn, ".m4a") || _endsWith(fn, ".aac") ||
+            if (_endsWith(fn, ".mp3") || _endsWith(fn, ".m4a") || _endsWith(fn, ".aac") ||
                 _endsWith(fn, ".wav") || _endsWith(fn, ".flac")) {
                 pos = plSDfile.position();
                 plSDfile.printf("%s\t%s\t0\n", fn, filePath);
                 plSDindex.write((uint8_t*)&pos, 4);
-                Serial.print(".");
                 if(display.mode()==SDCHANGE) display.putRequest(SDFILEINDEX, _sdFCount+1);
                 _sdFCount++;
-                if (_sdFCount % 64 == 0) Serial.println();
+                if (_sdFCount % 64 == 0) (void)0;
             }
         }
         free(filePath);
@@ -126,12 +126,16 @@ void SDManager::indexSDPlaylist() {
     return;
   }
   File index = open(INDEX_SD_PATH, "w", true);
+  if (!index) {
+    playlist.close();
+    remove(PLAYLIST_SD_PATH);
+    return;
+  }
   listSD(playlist, index, "/", SD_MAX_LEVELS);
   index.flush();
   index.close();
   playlist.flush();
   playlist.close();
-  Serial.println();
   delay(50);
 }
 #endif

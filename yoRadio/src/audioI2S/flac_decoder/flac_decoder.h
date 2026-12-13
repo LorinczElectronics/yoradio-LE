@@ -8,7 +8,7 @@
  *
  *  Restrictions:
  *  blocksize must not exceed 8192
- *  bits per sample must be 8 or 16
+ *  bits per sample: 8/16; 24 via FLACDecode24
  *  num Channels must be 1 or 2
  *
  *
@@ -20,12 +20,20 @@
 
 #define MAX_CHANNELS 2
 #define MAX_BLOCKSIZE 8192
+// Keep memory limits independent of sample rate; PCM5102 profile capped at 48 kHz.
+constexpr uint32_t FLAC_MAX_SAMPLE_RATE = 48000;
+constexpr bool FLACSampleRateSupported(uint32_t rate) {
+    return rate >= 8000 && rate <= FLAC_MAX_SAMPLE_RATE;
+}
 #define APLL_DISABLE 0
 #define EXTERNAL_I2S  0
 
 
 typedef struct FLACsubFramesBuff_t{
-    int32_t samplesBuffer[MAX_CHANNELS][MAX_BLOCKSIZE];
+    int32_t* samplesBuffer[MAX_CHANNELS];
+    int32_t* storage;
+    uint16_t blockCapacity;
+    uint8_t channelCapacity;
 }FLACsubframesBuffer_t;
 
 enum : uint8_t {FLACDECODER_INIT, FLACDECODER_READ_IN, FLACDECODER_WRITE_OUT};
@@ -42,7 +50,11 @@ enum : int8_t  {GIVE_NEXT_LOOP = +1,
                 ERR_FLAC_RESERVED_RESIDUAL_CODING = -8,
                 ERR_FLAC_WRONG_RICE_PARTITION_NR = -9,
                 ERR_FLAC_BITS_PER_SAMPLE_TOO_BIG = -10,
-                ERR_FLAG_BITS_PER_SAMPLE_UNKNOWN = 11};
+                ERR_FLAG_BITS_PER_SAMPLE_UNKNOWN = -11,
+                ERR_FLAC_INPUT_UNDERFLOW = -12,
+                ERR_FLAC_ALLOCATION_FAILED = -13,
+                ERR_FLAC_PREDICTION_OVERFLOW = -14,
+                ERR_FLAC_SAMPLE_RATE_UNSUPPORTED = -15};
 
 typedef struct FLACMetadataBlock_t{
                               // METADATA_BLOCK_STREAMINFO
@@ -148,12 +160,13 @@ typedef struct FLACFrameHeader_t {
 int      FLACFindSyncWord(unsigned char *buf, int nBytes);
 int      FLACFindOggSyncWord(unsigned char *buf, int nBytes);
 int      FLACparseOggHeader(unsigned char *buf);
-bool     FLACDecoder_AllocateBuffers(void);
+bool     FLACDecoder_AllocateBuffers(uint16_t blockSize = 0, uint8_t channels = 0);
 void     FLACDecoder_ClearBuffer();
 void     FLACDecoder_FreeBuffers();
 void     FLACSetRawBlockParams(uint8_t Chans, uint32_t SampRate, uint8_t BPS, uint32_t tsis, uint32_t AuDaLength);
 void     FLACDecoderReset();
 int8_t   FLACDecode(uint8_t *inbuf, int *bytesLeft, short *outbuf);
+int8_t   FLACDecode24(uint8_t *inbuf, int *bytesLeft, int32_t *outbuf);
 uint16_t FLACGetOutputSamps();
 uint64_t FLACGetTotoalSamplesInStream();
 uint8_t  FLACGetBitsPerSample();
@@ -170,6 +183,6 @@ int8_t   decodeSubframe(uint8_t sampleDepth, uint8_t ch);
 int8_t   decodeFixedPredictionSubframe(uint8_t predOrder, uint8_t sampleDepth, uint8_t ch);
 int8_t   decodeLinearPredictiveCodingSubframe(int lpcOrder, int sampleDepth, uint8_t ch);
 int8_t   decodeResiduals(uint8_t warmup, uint8_t ch);
-void     restoreLinearPrediction(uint8_t ch, uint8_t shift);
+int8_t   restoreLinearPrediction(uint8_t ch, int8_t shift, uint8_t sampleDepth);
 
 

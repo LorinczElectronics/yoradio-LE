@@ -1,21 +1,24 @@
 #ifndef network_h
 #define network_h
 #include <WiFi.h>
+#include <atomic>
 
-enum n_Status_e { CONNECTED, SOFT_AP, FAILED, SDREADY };
+enum n_Status_e { CONNECTED, SOFT_AP, FAILED, SDREADY, RECONNECTING };
 
 class MyNetwork {
   public:
-    n_Status_e status;
+    volatile n_Status_e status;
     struct tm timeinfo;
     bool lostPlaying = false, beginReconnect = false;
+    std::atomic<bool> searchTaskRunning{false};
+    std::atomic<bool> searchTaskNeeded{false};
+    uint32_t searchTaskRetryMs = 0;
   public:
     MyNetwork() {};
     void begin();
-    void requestTimeSync(bool withTelnetOutput=false, uint8_t clientId=0);
-    void requestWeatherSync();
     void setWifiParams();
     bool wifiBegin(bool silent=false);
+    void service();
   private:
     void raiseSoftAP();
     static void WiFiLostConnection(WiFiEvent_t event, WiFiEventInfo_t info);

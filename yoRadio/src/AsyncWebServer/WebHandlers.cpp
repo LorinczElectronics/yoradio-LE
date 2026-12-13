@@ -1,3 +1,4 @@
+#include "../core/web_file_guard.h"
 /*
   Asynchronous WebServer library for Espressif MCUs
 
@@ -87,6 +88,13 @@ bool AsyncStaticWebHandler::canHandle(AsyncWebServerRequest *request){
   ){
     return false;
   }
+  // Admission must happen here, before _getFile calls fopen and newlib
+  // allocates FILE locks. Checking only handleRequest would be too late.
+  if (!WebFileGuard::acquire()) {
+    request->_webFileBusy=true;
+    return true;
+  }
+  request->_webFileSlot=true;
   if (_getFile(request)) {
     // We interested in "If-Modified-Since" header to check if file was modified
     if (_last_modified.length())
@@ -99,6 +107,9 @@ bool AsyncStaticWebHandler::canHandle(AsyncWebServerRequest *request){
     return true;
   }
 
+  if (request->_tempFile) request->_tempFile.close();
+  request->_webFileSlot=false;
+  WebFileGuard::release();
   return false;
 }
 
@@ -186,6 +197,14 @@ uint8_t AsyncStaticWebHandler::_countBits(const uint8_t value) const
 
 void AsyncStaticWebHandler::handleRequest(AsyncWebServerRequest *request)
 {
+  if (request->_webFileBusy) {
+    auto* response=request->beginResponse(503,"text/plain","Radio busy: retry this page in a moment.");
+    response->addHeader("Retry-After","1");
+    response->addHeader("Cache-Control","no-store");
+    response->addHeader("Connection","close");
+    request->send(response);
+    return;
+  }
   // Get the filename from request->_tempObject and free it
   String filename = String((char*)request->_tempObject);
   free(request->_tempObject);

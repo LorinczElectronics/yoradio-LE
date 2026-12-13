@@ -15,9 +15,13 @@
 #endif
 	public:
 		bool init();
+        void seedSystemClock();
 		bool isRunning();
-		void getTime(struct tm* tinfo);
+        String diagnosticReport();
+		bool getTime(struct tm* tinfo);
 		void setTime(struct tm* tinfo);
+    private:
+        bool _utcStorage = false;
 	};
 extern RTC rtc;
 #endif

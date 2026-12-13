@@ -10,10 +10,10 @@ class  psFrameBuffer : public Adafruit_GFX {
     ~psFrameBuffer(){ freeBuffer(); }
     bool ready() { return _ready; }
     
-    void freeBuffer(){
+    void freeBuffer(bool clearDisplay=true){
       _ready = false;
       if(buffer) {
-        _dspl->fillRect(_ll, _tt, _ww, _hh, _bgcolor);
+        if(clearDisplay) _dspl->fillRect(_ll, _tt, _ww, _hh, _bgcolor);
         free(buffer);
       }
       buffer = nullptr;

@@ -2,9 +2,11 @@
   <img src="assets/banner.png" width="100%" alt="yoRadio LE · Internet radio for ESP32 · SSD1322 OLED and I²S audio">
 </div>
 
-yoRadio LE
+# yoRadio LE
 
 **An ESP32 internet radio fork with a grayscale OLED interface, live audio meters, and a teal web player.** Based on [e2002/yoradio](https://github.com/e2002/yoradio).
+
+**Firmware version 1.0.0** · Based on upstream yoRadio v0.9.720.
 
 ## What’s inside
 
@@ -35,10 +37,10 @@ Open [yoRadio/yoRadio.ino](yoRadio/yoRadio.ino) in Arduino IDE. The [upstream fl
    CONFIG_LWIP_TCP_WND_DEFAULT=32768
    ```
 
-3. From the repository root, point Arduino CLI at the custom SDK. Replace `C:/path/to/custom-sdk` with its actual path. Run this with the Arduino CLI configuration that sees your installed ESP32 core.
+3. From the repository root, point Arduino CLI at the custom SDK. Replace `C:\path\to\custom-sdk` with its actual path. Run this with the Arduino CLI configuration that sees your installed ESP32 core.
 
    ```powershell
-   arduino-cli compile --clean --fqbn "esp32:esp32:esp32wrover:UploadSpeed=115200,PartitionScheme=min_spiffs" --build-property "compiler.sdk.path=C:/path/to/custom-sdk" --libraries "./yoRadio/libraries" --output-dir "./build" "./yoRadio"
+   arduino-cli compile --clean --fqbn "esp32:esp32:esp32wrover:UploadSpeed=115200,PartitionScheme=min_spiffs" --build-property "compiler.sdk.path=C:\path\to\custom-sdk" --libraries "./yoRadio/libraries" --output-dir "./build" "./yoRadio"
    ```
 
 4. Flash the resulting firmware. Start a FLAC station and open `http://<radio-ip>/diagnostics.txt`. Check for **Compiled TCP receive window: 32768** and verify that the station plays without repeated buffering. The diagnostic reports the build setting, so use the matching rebuilt lwIP library from step 2.

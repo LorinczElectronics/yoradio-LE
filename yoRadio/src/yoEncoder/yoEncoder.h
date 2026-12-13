@@ -61,6 +61,7 @@ public:
 	long readEncoder();
 	void setEncoderValue(long newValue);
 	long encoderChanged();
+    long takeRelativeChange();
 
 	unsigned long getAcceleration() { return this->rotaryAccelerationCoef; }
 	void setAcceleration(unsigned long acceleration) { this->rotaryAccelerationCoef = acceleration; }

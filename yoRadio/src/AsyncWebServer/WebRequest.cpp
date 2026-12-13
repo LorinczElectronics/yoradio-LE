@@ -1,3 +1,4 @@
+#include "../core/web_file_guard.h"
 /*
   Asynchronous WebServer library for Espressif MCUs
 
@@ -96,6 +97,10 @@ AsyncWebServerRequest::~AsyncWebServerRequest(){
   if(_tempFile){
     _tempFile.close();
   }
+  if (_webFileSlot) {
+    WebFileGuard::release();
+    _webFileSlot=false;
+  }
 }
 
 void AsyncWebServerRequest::_onData(void *buf, size_t len){
@@ -187,11 +192,20 @@ void AsyncWebServerRequest::_removeNotInterestingHeaders(){
   }
 }
 
+void AsyncWebServerRequest::_finishWebFileResponse() {
+  if (!_webFileSlot || !_response || !_response->_finished()) return;
+  delete _response; _response=nullptr;
+  if (_tempFile) _tempFile.close();
+  _webFileSlot=false;
+  WebFileGuard::release();
+}
+
 void AsyncWebServerRequest::_onPoll(){
   //os_printf("p\n");
   if(_response != NULL && _client != NULL && _client->canSend() && !_response->_finished()){
     _response->_ack(this, 0, 0);
   }
+  _finishWebFileResponse();
 }
 
 void AsyncWebServerRequest::_onAck(size_t len, uint32_t time){
@@ -203,8 +217,14 @@ void AsyncWebServerRequest::_onAck(size_t len, uint32_t time){
       AsyncWebServerResponse* r = _response;
       _response = NULL;
       delete r;
+      if (_webFileSlot) {
+        if (_tempFile) _tempFile.close();
+        _webFileSlot=false;
+        WebFileGuard::release();
+      }
     }
   }
+  _finishWebFileResponse();
 }
 
 void AsyncWebServerRequest::_onError(int8_t error){

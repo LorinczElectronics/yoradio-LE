@@ -201,6 +201,9 @@ class AsyncWebServerRequest {
     void _handleUploadEnd();
 
   public:
+    void _finishWebFileResponse();
+    bool _webFileSlot=false;
+    bool _webFileBusy=false;
     File _tempFile;
     void *_tempObject;
 

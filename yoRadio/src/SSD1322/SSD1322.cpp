@@ -27,6 +27,9 @@
 
 #include <Adafruit_GFX.h>
 #include "SSD1322.h"
+#include "packed_pixel.h"
+#include <esp_heap_caps.h>
+#include <string.h>
 //#include "splash.h"
 
 #define ssd1322_swap(a, b) \
@@ -95,6 +98,7 @@ Jamis_SSD1322::Jamis_SSD1322(int16_t w, int16_t h, SPIClass *spi,
     @brief  Destructor for Jamis_SSD1322 object.
 */
 Jamis_SSD1322::~Jamis_SSD1322(void) {
+  heap_caps_free(_lastSent);
   if(buffer) {
     free(buffer);
     buffer = NULL;
@@ -135,9 +139,20 @@ void Jamis_SSD1322::ssd1322_data1(uint8_t c) {
     @return None (void).
 */
 void Jamis_SSD1322::ssd1322_command(uint8_t c) {
+  if (c==SSD1322_DISPLAYOFF) _panelAwake=false;
+  if (c==SSD1322_DISPLAYON) { _panelAwake=true; _sentValid=false; }
   TRANSACTION_START
   ssd1322_command1(c);
   TRANSACTION_END
+}
+
+void Jamis_SSD1322::setMasterCurrent(uint8_t value) {
+  if (value > 15 || value == _masterCurrent) return;
+  TRANSACTION_START
+  ssd1322_command1(0xC7);
+  ssd1322_data1(value);
+  TRANSACTION_END
+  _masterCurrent = value;
 }
 
 // ALLOCATE & INIT DISPLAY -------------------------------------------------
@@ -171,6 +186,11 @@ boolean Jamis_SSD1322::begin(boolean reset, boolean periphBegin) {
   if((!buffer) && !(buffer = (uint8_t *)malloc( WIDTH * ((HEIGHT) / 2) )))
     return false;
 
+  // Exact previous-frame comparison in PSRAM, without using internal heap.
+  if (!_lastSent)
+    _lastSent=static_cast<uint8_t*>(heap_caps_malloc(WIDTH*(HEIGHT/2),MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT));
+  _sentValid=false;
+  _panelAwake=true;
   clearDisplay();
 
 
@@ -229,7 +249,8 @@ boolean Jamis_SSD1322::begin(boolean reset, boolean periphBegin) {
   ssd1322_data1(0x7F); // 0x7F = (default)
   
   ssd1322_command1(0xC7); // Master Contrast Current Control
-  ssd1322_data1(0x0F); // 0x0F = (default)
+  _masterCurrent = 0x0F;
+  ssd1322_data1(_masterCurrent);
   
   ssd1322_command1(0xB9); // Select Default Linear Gray Scale table
   
@@ -314,8 +335,8 @@ void Jamis_SSD1322::drawPixel(int16_t x, int16_t y, uint16_t color) {
       break;
      default: break;
     }
-    buffer[(x >> 1) + (y)*WIDTH/2] &= (x % 2) ? 0xF0 : 0x0F;
-    buffer[(x >> 1) + (y)*WIDTH/2] |=  (color << (!(x & 1) * 4) );
+    uint8_t& packed=buffer[(x >> 1) + y*WIDTH/2];
+    packed=ssd1322PackedPixel(packed,x,color);
   }
 }
 
@@ -391,10 +412,11 @@ void Jamis_SSD1322::drawFastHLineInternal(
     if(w > 0) { // Proceed only if width is positive
       // NOTE: This is _not_ fast. But with 4bit packing, I just want this done.
       uint16_t yOffset = (y)*WIDTH/2;
-      uint8_t b1 = (x % 2) ? 0xF0 : 0x0F;
       while(w--) {
-        buffer[((x + w) >> 1) + yOffset] &= b1;
-        buffer[((x + w) >> 1) + yOffset] |=  (color << (!((x + w) & 1) * 4) );
+        const unsigned pixelX=x+w;
+        uint8_t& packed=buffer[(pixelX>>1)+yOffset];
+        // Select the nibble per pixel, not from the line's starting x.
+        packed=ssd1322PackedPixel(packed,pixelX,color);
       }
     }
   }
@@ -459,17 +481,11 @@ void Jamis_SSD1322::drawFastVLineInternal(
     }
     if(__h > 0) { // Proceed only if height is now positive
 
-      //buffer[((x + w) >> 1) + yOffset] |=  (color << (!(w & 1) * 4) );
-      uint16_t xOffset = (x >> 1);
-      uint16_t mask = (color << (!(x & 1) * 4) );
-      uint8_t b1 = (x % 2) ? 0xF0 : 0x0F;
+      const uint16_t xOffset = x >> 1;
       while(__h--) {
-        //Serial.printf("xOffset + (__y+__h)*WIDTH/2=%d, WIDTH=%d\n", xOffset + (__y+__h)*WIDTH/2, WIDTH);
-        buffer[xOffset + (__y+__h)*WIDTH/2] &= b1;
-        buffer[xOffset + (__y+__h)*WIDTH/2] |= mask;
+        uint8_t& packed=buffer[xOffset + (__y+__h)*WIDTH/2];
+        packed=ssd1322PackedPixel(packed,x,color);
       }
-
-      
     } // endif positive height
   } // endif x in bounds
 }
@@ -486,7 +502,11 @@ void Jamis_SSD1322::drawFastVLineInternal(
             screen if display() has not been called.
 */
 boolean Jamis_SSD1322::getPixel(int16_t x, int16_t y) {
-  if((x >= 0) && (x < width()) && (y >= 0) && (y < height())) {
+  return grayPixel(x,y) != 0;
+}
+
+uint8_t Jamis_SSD1322::grayPixel(int16_t x, int16_t y) const {
+  if(buffer && x >= 0 && x < width() && y >= 0 && y < height()) {
     // Pixel is in-bounds. Rotate coordinates if needed.
     switch(getRotation()) {
      case 1:
@@ -502,9 +522,9 @@ boolean Jamis_SSD1322::getPixel(int16_t x, int16_t y) {
       y = HEIGHT - y - 1;
       break;
     }
-    return (buffer[x + (y / 8) * WIDTH] & (1 << (y & 7)));
+    return (buffer[(x >> 1) + y*WIDTH/2] >> ((x & 1) ? 0 : 4)) & 0x0F;
   }
-  return false; // Pixel out of bounds
+  return 0;
 }
 
 /*!
@@ -525,7 +545,12 @@ uint8_t *Jamis_SSD1322::getBuffer(void) {
             called. Call after each graphics command, or after a whole set
             of graphics commands, as best needed by one's own application.
 */
-void Jamis_SSD1322::display(void) {
+void Jamis_SSD1322::display(bool force) {
+  if (!buffer || !_panelAwake) return;
+  const size_t bytes=WIDTH*(HEIGHT/2);
+  if (_lastSent && !force && _sentValid && memcmp(buffer,_lastSent,bytes)==0) return;
+  // Transfer exactly the snapshot we retain, even if a different task draws.
+  if (_lastSent) memcpy(_lastSent,buffer,bytes);
   TRANSACTION_START
 
   // Set column address: Set_Column_Address(0x00, MAXCOLS-1);
@@ -546,10 +571,11 @@ void Jamis_SSD1322::display(void) {
 
   uint16_t count = WIDTH * ((HEIGHT) / 2);
   //Serial.printlnf("%i", count);
-  uint8_t *ptr   = buffer;
+  uint8_t *ptr   = _lastSent?_lastSent:buffer;
   SSD1322_MODE_DATA
   while(count--) SPIwrite(*ptr++);
   TRANSACTION_END
+  _sentValid=true;
 }
 
 void Jamis_SSD1322::invertDisplay(boolean flag) {

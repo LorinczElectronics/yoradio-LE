@@ -3,15 +3,15 @@
 --main-text-color:      #cccccc;
 --main-hl-color:        #ffffff;
 --odd-bg-color:         #272727;
---accent-color:         #e3d25f;
---accent-dark:          #ad9838;
+--accent-color:         #25d4c3;
+--accent-dark:          #159f9a;
 --accent-text-color:    #000000;
 --input-border:         #2d2d2d;
---logo:                 #e3d25f;
---logo-red:             #ff0000;
---logo-shadow:          #a89c46;
+--logo:                 #25d4c3;
+--logo-red:             #20cabc;
+--logo-shadow:          #087f88;
 --playlist-hover:       #323232;
 --section-gradient:     #111111;
 --section-border:       #555555;
---heapbar-color:        #3ea220;
+--heapbar-color:        #159f9a;
 }

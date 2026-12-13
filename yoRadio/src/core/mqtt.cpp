@@ -6,10 +6,12 @@
 #include "WiFi.h"
 #include "player.h"
 #include "commandhandler.h"
+#include <stdio.h>
 
 AsyncMqttClient mqttClient;
 TimerHandle_t mqttReconnectTimer;
 char topic[100], status[BUFLEN*2];
+static size_t mqttRxNext = 0, mqttRxTotal = 0;
 
 void connectToMqtt() {
   mqttClient.connect();
@@ -27,9 +29,14 @@ void mqttInit() {
 
 void zeroBuffer(){ memset(topic, 0, sizeof(topic)); memset(status, 0, sizeof(status)); }
 
+static bool setTopic(const char *suffix) {
+  int len = snprintf(topic, sizeof(topic), "%s%s", MQTT_ROOT_TOPIC, suffix);
+  return len >= 0 && static_cast<size_t>(len) < sizeof(topic);
+}
+
 void onMqttConnect(bool sessionPresent) {
   zeroBuffer();
-  sprintf(topic, "%s%s", MQTT_ROOT_TOPIC, "command");
+  if (!setTopic("command")) return;
   mqttClient.subscribe(topic, 2);
   mqttPublishStatus();
   mqttPublishVolume();
@@ -39,13 +46,14 @@ void onMqttConnect(bool sessionPresent) {
 void mqttPublishStatus() {
   if(mqttClient.connected()){
     zeroBuffer();
-    sprintf(topic, "%s%s", MQTT_ROOT_TOPIC, "status");
+    if (!setTopic("status")) return;
     char name[BUFLEN/2];
     char title[BUFLEN/2];
     config.escapeQuotes(config.station.name, name, sizeof(name)-10);
     config.escapeQuotes(config.station.title, title, sizeof(title)-10);
-    sprintf(status, "{\"status\": %d, \"station\": %d, \"name\": \"%s\", \"title\": \"%s\", \"on\": %d}", 
-            player.status()==PLAYING?1:0, config.lastStation(), name, title, config.store.dspon);
+    int len = snprintf(status, sizeof(status), "{\"status\": %d, \"station\": %d, \"name\": \"%s\", \"title\": \"%s\", \"on\": %d}",
+                       player.status()==PLAYING?1:0, config.lastStation(), name, title, config.store.dspon);
+    if (len < 0 || static_cast<size_t>(len) >= sizeof(status)) return;
     mqttClient.publish(topic, 0, true, status);
   }
 }
@@ -53,8 +61,9 @@ void mqttPublishStatus() {
 void mqttPublishPlaylist() {
   if(mqttClient.connected()){
     zeroBuffer();
-    sprintf(topic, "%s%s", MQTT_ROOT_TOPIC, "playlist");
-    sprintf(status, "http://%s%s", config.ipToStr(WiFi.localIP()), PLAYLIST_PATH);
+    if (!setTopic("playlist")) return;
+    int len = snprintf(status, sizeof(status), "http://%s%s", config.ipToStr(WiFi.localIP()), PLAYLIST_PATH);
+    if (len < 0 || static_cast<size_t>(len) >= sizeof(status)) return;
     mqttClient.publish(topic, 0, true, status);
   }
 }
@@ -62,10 +71,9 @@ void mqttPublishPlaylist() {
 void mqttPublishVolume(){
   if(mqttClient.connected()){
     zeroBuffer();
+    if (!setTopic("volume")) return;
     char vol[5];
-    memset(vol, 0, 5);
-    sprintf(topic, "%s%s", MQTT_ROOT_TOPIC, "volume");
-    sprintf(vol, "%d", config.store.volume);
+    snprintf(vol, sizeof(vol), "%u", static_cast<unsigned>(config.store.volume));
     mqttClient.publish(topic, 0, true, vol);
   }
 }
@@ -77,13 +85,32 @@ void onMqttDisconnect(AsyncMqttClientDisconnectReason reason) {
 }
 
 void onMqttMessage(char* topic, char* payload, AsyncMqttClientMessageProperties properties, size_t len, size_t index, size_t total) {
-  if (len == 0) return;
-  if(len<20){
-    char buf[len+1];
-    strncpy(buf, payload, len);
-    buf[len]='\0';
-    if(cmd.exec(buf, "")) return;
-    if (strcmp(buf, "turnoff") == 0) {
+  if (!payload || !total || total >= sizeof(player.burl) || index > total || len > total - index) {
+    mqttRxNext = mqttRxTotal = 0;
+    return;
+  }
+  if (index == 0) {
+    mqttRxNext = 0;
+    mqttRxTotal = total;
+  }
+  if (total != mqttRxTotal || index != mqttRxNext) {
+    mqttRxNext = mqttRxTotal = 0;
+    return;
+  }
+  memcpy(player.burl + index, payload, len);
+  mqttRxNext += len;
+  if (mqttRxNext < mqttRxTotal) return;
+  if (mqttRxNext != mqttRxTotal) {
+    mqttRxNext = mqttRxTotal = 0;
+    return;
+  }
+
+  size_t messageLength = mqttRxTotal;
+  mqttRxNext = mqttRxTotal = 0;
+  player.burl[messageLength] = '\0';
+  if (messageLength < 20) {
+    if(cmd.exec(player.burl, "")) return;
+    if (strcmp(player.burl, "turnoff") == 0) {
       uint8_t sst = config.store.smartstart;
       config.setDspOn(0);
       player.sendCommand({PR_STOP, 0});
@@ -91,38 +118,29 @@ void onMqttMessage(char* topic, char* payload, AsyncMqttClientMessageProperties 
       config.saveValue(&config.store.smartstart, sst);
       return;
     }
-    if (strcmp(buf, "turnon") == 0) {
+    if (strcmp(player.burl, "turnon") == 0) {
       config.setDspOn(1);
       if (config.store.smartstart == 1) player.sendCommand({PR_PLAY, config.lastStation()});
       return;
     }
     int volume;
-    if ( sscanf(buf, "vol %d", &volume) == 1) {
+    if (sscanf(player.burl, "vol %d", &volume) == 1) {
       if (volume < 0) volume = 0;
       if (volume > 254) volume = 254;
       player.setVol(volume);
       return;
     }
     int sb;
-    if (sscanf(buf, "play %d", &sb) == 1 ) {
+    if (sscanf(player.burl, "play %d", &sb) == 1) {
       if (sb < 1) sb = 1;
       uint16_t cs = config.playlistLength();
       if (sb >= cs) sb = cs;
       player.sendCommand({PR_PLAY, (uint16_t)sb});
       return;
     }
-  }else{
-    if(len>MQTT_BURL_SIZE) return;
-    strncpy(player.burl, payload, len);
-    player.burl[len]='\0';
-    player.sendCommand({PR_BURL, 0});
     return;
   }
-  /*if (strstr(buf, "http")==0){
-    if(len+1>sizeof(player.burl)) return;
-    strlcpy(player.burl, payload, len+1);
-    return;
-  }*/
+  player.sendCommand({PR_BURL, 0});
 }
 
 #endif // #ifdef MQTT_ROOT_TOPIC

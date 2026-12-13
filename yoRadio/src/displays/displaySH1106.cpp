@@ -26,7 +26,6 @@ DspCore::DspCore(): Adafruit_SH1107(64, 128, &I2CSH1106, -1) {
 void DspCore::initDisplay() {
   I2CSH1106.begin(I2C_SDA, I2C_SCL);
   if (!begin(SCREEN_ADDRESS, true)) {
-    Serial.println(F("SH110X allocation failed"));
     for (;;); // Don't proceed, loop forever
   }
 #include "tools/oledcolorfix.h"

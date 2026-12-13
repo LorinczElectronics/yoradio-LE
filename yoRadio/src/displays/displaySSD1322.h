@@ -5,7 +5,8 @@
 #include <Adafruit_GFX.h>
 #include "../SSD1322/SSD1322.h"
 #include "fonts/bootlogo21x32.h"
-#include "fonts/dsfont35.h"
+#include "fonts/Robo14pt7b.h"
+#define Clock_GFXfont Robo14pt7b
 
 typedef GFXcanvas1 Canvas;
 typedef Jamis_SSD1322 yoDisplay;

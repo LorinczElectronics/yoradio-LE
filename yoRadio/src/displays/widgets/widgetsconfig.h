@@ -2,7 +2,7 @@
 #define widgetsconfig_h
 
 enum WidgetAlign { WA_LEFT, WA_CENTER, WA_RIGHT };
-enum BitrateFormat { BF_UNKNOWN, BF_MP3, BF_AAC, BF_FLAC, BF_OGG, BF_WAV };
+enum BitrateFormat { BF_UNKNOWN, BF_MP3, BF_AAC, BF_FLAC, BF_OGG, BF_WAV, BF_AACP, BF_VORBIS, BF_OPUS, BF_AACS };
 
 struct WidgetConfig {
   uint16_t left; 
@@ -52,6 +52,7 @@ struct MoveConfig {
 struct BitrateConfig {
   WidgetConfig widget;
   uint16_t dimension;
+  uint16_t width = 0; // Optional rectangular width; zero keeps a square badge.
 };
 
 #endif

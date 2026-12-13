@@ -37,7 +37,6 @@ void Nextion::begin(bool dummy) {
   mode=LOST;
   hSerial.begin(NEXTION_BAUD, SERIAL_8N1, NEXTION_RX, NEXTION_TX);
   if (!hSerial) {
-    Serial.println("Invalid HardwareSerial pin configuration, check config");
     while (1) {
       delay (1000);
     }
@@ -59,7 +58,6 @@ void Nextion::begin(bool dummy) {
 }
 
 void Nextion::start(){
-  Serial.print("##[BOOT]#\tNextion.start\t");
   delay(100);
   if (network.status != CONNECTED) {
     apScreen();
@@ -73,7 +71,6 @@ void Nextion::start(){
   putRequest({NEWSTATION, 0});
   putRequest({NEWTITLE, 0});
   putRequest({DRAWVOL, 0});
-  Serial.println("done");
 }
 
 void Nextion::apScreen() {
@@ -111,7 +108,6 @@ void Nextion::processQueue(){
         bitratePic(ICON_NA);
         break;
       }
-      case SHOWWEATHER:   weatherVisible(strlen(config.store.weatherkey)>0 && config.store.showweather); break;
       case NEXTSTATION:   drawNextStationNum(request.payload); break;
       case DRAWPLAYLIST:  drawPlaylist(request.payload); break;
       case DRAWVOL: {
@@ -349,17 +345,6 @@ void Nextion::bitrate(int bpm){
 
 void Nextion::rssi(){
   putcmdf("rssi.txt=\"%d dBm\"", WiFi.RSSI());
-}
-
-void Nextion::weatherVisible(uint8_t vis){
-  putcmd("weatherVisible", vis, false, 20);
-  putcmdf("vis press_img,%d", vis, 20);
-  putcmdf("vis press_txt,%d", vis, 20);
-  putcmdf("vis hum_img,%d", vis, 20);
-  putcmdf("vis hum_txt,%d", vis, 20);
-  putcmdf("vis temp_img,%d", vis, 20);
-  putcmdf("vis temp_txt,%d", vis, 20);
-  putcmdf("vis cond_img,%d", vis, 20);
 }
 
 void Nextion::bitratePic(uint8_t pic){

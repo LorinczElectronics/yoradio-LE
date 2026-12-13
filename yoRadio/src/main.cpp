@@ -1,8 +1,15 @@
 #include "Arduino.h"
+#include "esp_log.h"
+#include "esp32-hal-uart.h"
+#include "core/visualizer.h"
+#include "core/equalizer.h"
+#include "core/neopixels.h"
+#include "core/auto_sleep.h"
+#include "core/restart_diagnostics.h"
+#include "core/tls_memory.h"
 #include "core/options.h"
 #include "core/config.h"
 #include "pluginsManager/pluginsManager.h"
-#include "core/telnet.h"
 #include "core/player.h"
 #include "core/display.h"
 #include "core/network.h"
@@ -41,59 +48,52 @@ void setupOTA(){
     .onStart([]() {
       player.sendCommand({PR_STOP, 0});
       display.putRequest(NEWMODE, UPDATING);
-      telnet.printf("Start OTA updating %s\n", ArduinoOTA.getCommand() == U_FLASH?"firmware":"filesystem");
     })
     .onEnd([]() {
-      telnet.printf("\nEnd OTA update, Rebooting...\n");
       ESP.restart();
-    })
-    .onProgress([](unsigned int progress, unsigned int total) {
-      telnet.printf("Progress OTA: %u%%\r", (progress / (total / 100)));
-    })
-    .onError([](ota_error_t error) {
-      telnet.printf("Error[%u]: ", error);
-      if (error == OTA_AUTH_ERROR) {
-        telnet.printf("Auth Failed\n");
-      } else if (error == OTA_BEGIN_ERROR) {
-        telnet.printf("Begin Failed\n");
-      } else if (error == OTA_CONNECT_ERROR) {
-        telnet.printf("Connect Failed\n");
-      } else if (error == OTA_RECEIVE_ERROR) {
-        telnet.printf("Receive Failed\n");
-      } else if (error == OTA_END_ERROR) {
-        telnet.printf("End Failed\n");
-      }
     });
   ArduinoOTA.begin();
 }
 #endif
 
+void waitForDisplay() {
+  const uint32_t started=millis();
+  while(!display.ready() && !display.startupFailed() && uint32_t(millis()-started)<10000) delay(10);
+}
+
 void setup() {
-  Serial.begin(115200);
+  // No application console. Retained crash dumps remain available on the web.
+  uartSetDebug(nullptr);
+  esp_log_level_set("*", ESP_LOG_NONE);
+  TlsMemory::begin();
+  RestartDiagnostics::begin();
   if(REAL_LEDBUILTIN!=255) pinMode(REAL_LEDBUILTIN, OUTPUT);
   if (yoradio_on_setup) yoradio_on_setup();
   pm.on_setup();
   config.init();
+  NeoPixels::begin();
+  AutoSleep::begin();
   display.init();
   player.init();
+#if DSP_MODEL==DSP_SSD1322
+  Visualizer::begin();
+#endif
   network.begin();
-  if (network.status != CONNECTED && network.status!=SDREADY) {
+  if (network.status != CONNECTED && network.status!=SDREADY && network.status!=RECONNECTING) {
     netserver.begin();
     initControls();
     display.putRequest(DSP_START);
-    while(!display.ready()) delay(10);
+    waitForDisplay();
     return;
   }
   if(SDC_CS!=255) {
     display.putRequest(WAITFORSD, 0);
-    Serial.print("##[BOOT]#\tSD search\t");
   }
   config.initPlaylistMode();
   netserver.begin();
-  telnet.begin();
   initControls();
   display.putRequest(DSP_START);
-  while(!display.ready()) delay(10);
+  waitForDisplay();
   #if USE_OTA
     setupOTA();
   #endif
@@ -106,9 +106,18 @@ void setup() {
 }
 
 void loop() {
+#if DSP_MODEL==DSP_SSD1322
+  Visualizer::service(); // Also release FFT resources when stopped or offline.
+#endif
+  Equalizer::loop();
+#if DSP_MODEL==DSP_SSD1322
+  NeoPixels::loop(display.standbyClockActive());
+#else
+  NeoPixels::loop();
+#endif
   timekeeper.loop1();
-  telnet.loop();
-  if (network.status == CONNECTED || network.status==SDREADY) {
+  network.service();
+  if (network.status == CONNECTED || network.status==SDREADY || network.status==RECONNECTING) {
     player.loop();
 #if USE_OTA
     ArduinoOTA.handle();

@@ -20,17 +20,13 @@ Page& Pager::addPage(Page* page, bool setNow){
 }
 
 bool Pager::removePage(Page* page){
+  const auto i = std::find(_pages.begin(), _pages.end(), page);
+  if (i == _pages.end()) return false;
+  _pages.erase(i);
   page->setActive(false);
   dsp.clearDsp();
-  auto i = std::find_if(_pages.begin(), _pages.end(), [&page](const Page* pn){ return page == pn; });
-  if (i != _pages.end()){
-    delete (*i);
-    (*i) = nullptr;
-    _pages.erase(i);
-    return true;
-  }
-  return false;
-  //return _pages.remove(page);
+  delete page;
+  return true;
 }
 
 void Pager::setPage(Page* page, bool black){
@@ -47,8 +43,7 @@ void Pager::setPage(Page* page, bool black){
 //}
 
 Page::~Page() {
-  for (const auto& w : _widgets) removeWidget(w);
-  // what about deleting _pages ???
+  while (!_widgets.empty()) removeWidget(_widgets.front());
 }
 
 void Page::loop() {

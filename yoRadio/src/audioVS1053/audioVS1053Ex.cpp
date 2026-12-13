@@ -633,7 +633,6 @@ void Audio::processLocalFile() {
         if(m_resumeFilePos){
             InBuff.resetBuffer();
             setFilePos(m_resumeFilePos);
-            log_i("m_resumeFilePos %i", m_resumeFilePos);
         }
     }
 
@@ -952,7 +951,7 @@ size_t Audio::chunkedDataTransfer(){
         if(b > 9) b = b - 7;                        // Translate A..F to 10..15
         chunksize = (chunksize << 4) + b;
     }
-    if(m_f_Log) log_i("chunksize %d", chunksize);
+    if(m_f_Log) (void)0;
     return chunksize;
 }
 //---------------------------------------------------------------------------------------------------------------------
@@ -970,7 +969,7 @@ bool Audio::readPlayListData() {
     uint32_t ctl  = 0;
     int lines = 0;
     // delete all memory in m_playlistContent
-    if(!psramFound()){log_e("m3u8 playlists requires PSRAM enabled!");}
+    if(!psramFound()){(void)0;}
     vector_clear_and_shrink(m_playlistContent);
     while(true){  // outer while
 
@@ -996,8 +995,7 @@ bool Audio::readPlayListData() {
             if(pos) {pl[pos] = '\0'; break;}
 
             if(ctime + timeout < millis()) {
-                log_e("timeout");
-                for(int i = 0; i<m_playlistContent.size(); i++) log_e("pl%i = %s", i, m_playlistContent[i]);
+                for(int i = 0; i<m_playlistContent.size(); i++) (void)0;
                 goto exit;}
         } // inner while
 
@@ -1005,7 +1003,7 @@ bool Audio::readPlayListData() {
         if(startsWith(pl, "<html"))     {AUDIO_INFO("url is a webpage!"); goto exit;}
         if(strlen(pl) > 0) m_playlistContent.push_back(strdup((const char*)pl));
         if(m_playlistContent.size() == 100){
-            if(m_f_Log) log_i("the maximum number of lines in the playlist has been reached");
+            if(m_f_Log) (void)0;
             break;
         }
         // termination conditions
@@ -1019,7 +1017,7 @@ bool Audio::readPlayListData() {
     } // outer while
     lines = m_playlistContent.size();
     for (int i = 0; i < lines ; i++) { // print all string in first vector of 'arr'
-        if(m_f_Log) log_i("pl=%i \"%s\"", i, m_playlistContent[i]);
+        if(m_f_Log) (void)0;
     }
     setDatamode(AUDIO_PLAYLISTDATA);
     return true;
@@ -1228,7 +1226,6 @@ bool Audio::parseHttpResponseHeader() { // this is the response to a GET / reque
     while(true){  // outer while
         uint16_t pos = 0;
         if((millis() - ctime) > timeout) {
-            log_e("timeout");
             goto exit;
         }
         while(_client->available()){
@@ -1247,13 +1244,13 @@ bool Audio::parseHttpResponseHeader() { // this is the response to a GET / reque
             if(pos == 511){pos = 510; continue;}
             if(pos == 510){
                 rhl[pos] = '\0';
-                if(m_f_Log) log_i("responseHeaderline overflow");
+                if(m_f_Log) (void)0;
             }
         } // inner while
 
         if(!pos){vTaskDelay(3); continue;}
 
-        if(m_f_Log) {log_i("httpResponseHeader: %s", rhl);}
+        if(m_f_Log) {(void)0;}
 
         int16_t posColon = indexOf(rhl, ":", 0); // lowercase all letters up to the colon
         if(posColon >= 0) {
@@ -1420,14 +1417,14 @@ bool Audio::parseHttpResponseHeader() { // this is the response to a GET / reque
         if(m_codec != CODEC_NONE){
             setDatamode(AUDIO_DATA); // Expecting data now
             // if(!initializeDecoder()) return false;
-            if(m_f_Log) {log_i("Switch to DATA, metaint is %d", m_metaint);}
+            if(m_f_Log) {(void)0;}
             if(m_playlistFormat != FORMAT_M3U8 && audio_lasthost) audio_lasthost(m_lastHost);
             m_controlCounter = 0;
             m_f_firstCall = true;
         }
         else if(m_playlistFormat != FORMAT_NONE){
             setDatamode(AUDIO_PLAYLISTINIT); // playlist expected
-            if(m_f_Log) {log_i("now parse playlist");}
+            if(m_f_Log) {(void)0;}
         }
         else{
             AUDIO_INFO("unknown content found at: %s", m_lastHost);
@@ -1461,7 +1458,7 @@ bool Audio::readMetadata(uint8_t b, bool first) {
         chbuf[pos_ml] = (char) b;                        // Put new char in metaline
         if(pos_ml < 510) pos_ml ++;
         chbuf[pos_ml] = 0;
-        if(pos_ml == 509) log_e("metaline overflow in AUDIO_METADATA!") ;
+        if(pos_ml == 509) (void)0 ;
         if(pos_ml == 510) { ; /* last current char in b */}
     }
 
@@ -1542,32 +1539,32 @@ bool Audio::parseContentType(char* ct) {
     switch(ct_val){
         case CT_MP3:
             m_codec = CODEC_MP3;
-            if(m_f_Log) { log_i("ContentType %s, format is mp3", ct); } //ok is likely mp3
+            if(m_f_Log) { (void)0; } //ok is likely mp3
             if(audio_info) audio_info("format is mp3");
             break;
         case CT_AAC:
             m_codec = CODEC_AAC;
-            if(m_f_Log) { log_i("ContentType %s, format is aac", ct); }
+            if(m_f_Log) { (void)0; }
             if(audio_info) audio_info("format is aac");
             break;
         case CT_M4A:
             m_codec = CODEC_M4A;
-            if(m_f_Log) { log_i("ContentType %s, format is aac", ct); }
+            if(m_f_Log) { (void)0; }
             if(audio_info) audio_info("format is aac");
             break;
         case CT_FLAC:
             m_codec = CODEC_FLAC;
-            if(m_f_Log) { log_i("ContentType %s, format is flac", ct); }
+            if(m_f_Log) { (void)0; }
             if(audio_info) audio_info("format is flac");
             break;
         case CT_WAV:
             m_codec = CODEC_WAV;
-            if(m_f_Log) { log_i("ContentType %s, format is wav", ct); }
+            if(m_f_Log) { (void)0; }
             if(audio_info) audio_info("format is wav");
             break;
         case CT_OGG:
             m_codec = CODEC_OGG;
-            if(m_f_Log) { log_i("ContentType %s found", ct); }
+            if(m_f_Log) { (void)0; }
             if(audio_info) audio_info("format is ogg");
             break;
 
@@ -1584,13 +1581,13 @@ bool Audio::parseContentType(char* ct) {
             m_playlistFormat = FORMAT_M3U8;
             break;
         case CT_TXT: // overwrite text/plain
-            if(m_expectedCodec == CODEC_AAC){ m_codec = CODEC_AAC; if(m_f_Log) log_i("set ct from M3U8 to AAC");}
-            if(m_expectedCodec == CODEC_MP3){ m_codec = CODEC_MP3; if(m_f_Log) log_i("set ct from M3U8 to MP3");}
+            if(m_expectedCodec == CODEC_AAC){ m_codec = CODEC_AAC; if(m_f_Log) (void)0;}
+            if(m_expectedCodec == CODEC_MP3){ m_codec = CODEC_MP3; if(m_f_Log) (void)0;}
 
-            if(m_expectedPlsFmt == FORMAT_ASX){ m_playlistFormat = FORMAT_ASX;  if(m_f_Log) log_i("set playlist format to ASX");}
-            if(m_expectedPlsFmt == FORMAT_M3U){ m_playlistFormat = FORMAT_M3U;  if(m_f_Log) log_i("set playlist format to M3U");}
-            if(m_expectedPlsFmt == FORMAT_M3U8){m_playlistFormat = FORMAT_M3U8; if(m_f_Log) log_i("set playlist format to M3U8");}
-            if(m_expectedPlsFmt == FORMAT_PLS){ m_playlistFormat = FORMAT_PLS;  if(m_f_Log) log_i("set playlist format to PLS");}
+            if(m_expectedPlsFmt == FORMAT_ASX){ m_playlistFormat = FORMAT_ASX;  if(m_f_Log) (void)0;}
+            if(m_expectedPlsFmt == FORMAT_M3U){ m_playlistFormat = FORMAT_M3U;  if(m_f_Log) (void)0;}
+            if(m_expectedPlsFmt == FORMAT_M3U8){m_playlistFormat = FORMAT_M3U8; if(m_f_Log) (void)0;}
+            if(m_expectedPlsFmt == FORMAT_PLS){ m_playlistFormat = FORMAT_PLS;  if(m_f_Log) (void)0;}
             break;
         default:
             AUDIO_INFO("%s, unsupported audio format", ct);
@@ -1670,7 +1667,6 @@ void Audio::setVUmeter() {
   if(!VS_PATCH_ENABLE) return;
   uint16_t MP3Status = read_register(SCI_STATUS);
   if(MP3Status==0) {
-    Serial.println("VS1053 Error: Unable to write SCI_STATUS");
     _vuInitalized = false;
     return;
   }
@@ -2075,7 +2071,7 @@ bool Audio::connecttospeech(const char* speech, const char* lang){
     uint16_t speechBuffLen = speechLen + 300;
     memcpy(m_lastHost, speech, 256);
     char* speechBuff = (char*)malloc(speechBuffLen);
-    if(!speechBuff) {log_e("out of memory"); return false;}
+    if(!speechBuff) {(void)0; return false;}
     memcpy(speechBuff, speech, speechLen);
     speechBuff[speechLen] = '\0';
     urlencode(speechBuff, speechBuffLen);
@@ -2099,7 +2095,6 @@ bool Audio::connecttospeech(const char* speech, const char* lang){
     free(speechBuff);
 
     if(!clientsecure.connect(host, 443)) {
-        log_e("Connection failed");
         return false;
     }
     clientsecure.print(resp);
@@ -2119,7 +2114,7 @@ void Audio::unicode2utf8(char* buff, uint32_t len){
     // converts unicode in UTF-8, buff contains the string to be converted up to len
     // range U+1 ... U+FFFF
     uint8_t* tmpbuff = (uint8_t*)malloc(len * 2);
-    if(!tmpbuff) {log_e("out of memory"); return;}
+    if(!tmpbuff) {(void)0; return;}
     bool bitorder = false;
     uint16_t j = 0;
     uint16_t k = 0;
@@ -2304,11 +2299,9 @@ int Audio::read_MP3_Header(uint8_t *data, size_t len) {
         headerSize--;
         uint32_t decompsize = 0;
         if(compressed){
-            log_d("iscompressed");
             decompsize = bigEndian(data + 6, 4);
             headerSize -= 4;
             (void) decompsize;
-            log_d("decompsize=%u", decompsize);
             return 6 + 4;
         }
         return 6;
@@ -2604,7 +2597,7 @@ uint32_t Audio::getAudioDataStartPos() {
 void Audio::urlencode(char* buff, uint16_t buffLen, bool spacesOnly){
     uint16_t len = strlen(buff);
     uint8_t* tmpbuff = (uint8_t*)malloc(buffLen);
-    if(!tmpbuff) {log_e("out of memory"); return;}
+    if(!tmpbuff) {(void)0; return;}
     char c;
     char code0;
     char code1;
@@ -2633,7 +2626,6 @@ void Audio::urlencode(char* buff, uint16_t buffLen, bool spacesOnly){
             tmpbuff[j++] = code1;
         }
         if(j == buffLen - 1){
-            log_e("out of memory");
             break;
         }
     }

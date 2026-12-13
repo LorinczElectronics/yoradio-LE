@@ -109,6 +109,16 @@ void yoEncoder::setEncoderValue(long newValue)
 	reset(newValue);
 }
 
+// Atomically consume relative motion without a circular absolute counter.
+long yoEncoder::takeRelativeChange() {
+  portENTER_CRITICAL(&mux);
+  const long delta=encoder0Pos/encoderSteps;
+  encoder0Pos-=delta*encoderSteps; // Keep any incomplete quadrature step.
+  lastReadEncoder0Pos=0;
+  portEXIT_CRITICAL(&mux);
+  return delta;
+}
+
 long yoEncoder::encoderChanged()
 {
 	long _encoder0Pos = readEncoder();

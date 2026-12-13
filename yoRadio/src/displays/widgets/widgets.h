@@ -1,3 +1,7 @@
+#include <atomic>
+#include "../tools/frame_limiter.h"
+template <typename T> class ArduinoFFT;
+#include "../../core/vu_meter.h"
 #ifndef widgets_h
 #define widgets_h
 #if DSP_MODEL!=DSP_DUMMY
@@ -150,6 +154,119 @@ class SliderWidget: public Widget {
     void _reset();
 };
 
+#if DSP_MODEL==DSP_SSD1322
+class VuWidget : public Widget {
+public:
+  VuWidget() : 
+    _fftSampleCount(0),
+    _sampleRate(0)
+		
+  {}
+    
+  ~VuWidget();
+  
+  void init(WidgetConfig wconf, VUBandsConfig bands, uint16_t vumaxcolor, uint16_t vumincolor, uint16_t bgcolor);
+  void loop();
+  // numSamples counts interleaved scalar samples; channel pairs become mono frames.
+  void processAudioData(const int16_t* samples, size_t numSamples, uint32_t sampleRate, uint8_t channels=1);
+  bool beginSpectrumWorker(); // PCM/main-loop owner only; allocate on entering spectrum.
+  void endSpectrumWorker(); // Same owner; join the worker before freeing its buffers.
+  void resetAudioAnalysis(); // PCM receiver only; never called by the display task.
+  static float amplifyWeakSignal(float value, uint8_t profile = 1);
+    void _calculateBands();
+  
+  VuWidget(WidgetConfig wconf, VUBandsConfig bands, uint16_t vumaxcolor, uint16_t vumincolor, uint16_t bgcolor) {
+    init(wconf, bands, vumaxcolor, vumincolor, bgcolor);
+  }
+  //static float amplifyWeakSignal(float value, uint8_t profile = 1);
+  static float* getBandValues() { return _bandValues; }
+  static void setSpectrumEnabled(bool on) {
+    if (_spectrumEnabled.exchange(on) != on) _spectrumGeneration.fetch_add(1);
+  }
+  static bool spectrumEnabled() { return _spectrumEnabled.load(); }
+  static void setFftPeaksEnabled(bool enabled);
+  struct VisualizerDisplayChecks { uint32_t samples, badgeChanges, gapWrites; };
+  static VisualizerDisplayChecks visualizerDisplayChecks(bool spectrum);
+  bool _peakOn = false;
+  bool _fftMode1 = false;
+  
+private:
+
+	//uint8_t singleBarHeight;
+	uint16_t fft_height;
+	uint8_t fft_hspace;
+	uint8_t fft_vspace;
+
+    //float amplifyWeakSignal(float value);
+    static constexpr uint8_t MAX_BANDS = 64;
+	
+    
+	size_t _fftSampleCount;
+    static constexpr uint16_t FFT_SIZE = 2048;
+    static constexpr uint8_t NUM_BANDS = 16;
+    uint16_t _bandStarts[NUM_BANDS] = {};
+    uint16_t _bandEnds[NUM_BANDS] = {};
+    uint32_t _bandCacheRate = 0;
+    void _cacheBandBins();
+    float* _vReal = nullptr;
+    float* _vImag = nullptr;
+    float* _windowCoefficients = nullptr;
+    bool _windowReady = false;
+    static constexpr uint8_t FFT_INPUT_BLOCKS = 3;
+    enum class FrameState : uint8_t { Free, Writing, Ready, Reading };
+    struct FftFrame {
+      FrameState state = FrameState::Free;
+      uint32_t rate = 0, generation = 0, epoch = 0, capturedAt = 0, sequence = 0;
+    };
+    int16_t* _fftInput = nullptr;
+    FftFrame _fftFrames[FFT_INPUT_BLOCKS];
+    portMUX_TYPE _fftInputMux = portMUX_INITIALIZER_UNLOCKED;
+    int8_t _captureSlot = -1;
+    uint32_t _captureRate = 0, _captureGeneration = 0, _captureSequence = 0;
+    std::atomic<uint32_t> _analysisEpoch{0};
+    uint32_t _frameEpoch = 0, _frameCapturedAt = 0;
+    TaskHandle_t _fftTask = nullptr;
+    std::atomic<bool> _fftWorkerStop{false}, _fftWorkerStopped{false};
+    static void _fftWorkerEntry(void* context);
+    void _runSpectrumWorker();
+    int _claimCaptureSlot();
+    static float _bandValues[MAX_BANDS];
+      
+    uint32_t _sampleRate = 44100;
+    ArduinoFFT<float>* _FFT = nullptr;
+    static std::atomic<uint32_t> _spectrumGeneration;
+    uint32_t _frameGeneration = 0;
+    uint32_t _lastAudioMillis = 0;
+    float _fftWindowSum = 0.0f;
+    static std::atomic<bool> _spectrumEnabled;
+    bool _lastSpectrum = true;
+    DisplayTiming::FrameLimiter _drawLimiter;
+    int16_t _peakL = 0, _peakR = 0, _measL = 0, _measR = 0;
+    VuMeter::Peak _vuPeakL, _vuPeakR;
+    uint16_t _maxDimension = VuMeter::WIDTH;
+    bool _vuDecorationsDrawn = false;
+    uint32_t _vuClearGeneration = 0;
+    void _drawVu();
+    void _drawFFT();
+  
+    VUBandsConfig _bands;
+    uint16_t _vumaxcolor, _vumincolor;
+   
+    void _processFFT();
+    void _draw();
+    //void _calculateBands();
+    void _clear();
+	float bandSensitivity[MAX_BANDS];
+protected:
+  #if !defined(DSP_LCD) && !defined(DSP_OLED)
+  //Canvas *_canvas;
+  #endif
+};
+
+
+
+
+#else
 class VuWidget: public Widget {
   public:
     VuWidget() {}
@@ -163,11 +280,21 @@ class VuWidget: public Widget {
     #if !defined(DSP_LCD) && !defined(DSP_OLED)
       Canvas *_canvas;
     #endif
+    #if DSP_MODEL==DSP_SSD1322
+    VuMeter::Peak _vuPeakL, _vuPeakR;
+    int16_t _peakL=0, _peakR=0, _measL=0, _measR=0;
+    uint16_t _maxDimension=VuMeter::WIDTH;
+    bool _vuDecorationsDrawn=false;
+    uint32_t _vuClearGeneration=0, _lastVuDraw=0;
+    void _drawVu();
+    #endif
     VUBandsConfig _bands;
     uint16_t _vumaxcolor, _vumincolor;
     void _draw();
     void _clear();
 };
+
+#endif
 
 class NumWidget: public TextWidget {
   public:
@@ -191,6 +318,7 @@ class ProgressWidget: public TextWidget {
       TextWidget::init(conf, pconf.width, false, fgcolor, bgcolor);
       _speed = pconf.speed; _width = pconf.width; _barwidth = pconf.barwidth;
       _pg = 0; 
+      _scrolldelay = millis();
     }
     void loop();
   private:
@@ -207,7 +335,7 @@ class ClockWidget: public Widget {
     void init(WidgetConfig wconf, uint16_t fgcolor, uint16_t bgcolor);
     void draw(bool force=false);
     uint8_t textsize(){ return _config.textsize; }
-    void clear(){ _clearClock(); }
+    void clear(){ if(_active && !_locked) _clearClock(); }
     inline uint16_t dateSize(){ return _space+ _dateheight; }
     inline uint16_t clockWidth(){ return _clockwidth; }
   private:
@@ -243,13 +371,16 @@ class BitrateWidget: public Widget {
     ~BitrateWidget(){}
     using Widget::init;
     void init(BitrateConfig bconf, uint16_t fgcolor, uint16_t bgcolor);
-    void setBitrate(uint16_t bitrate);
-    void setFormat(BitrateFormat format);
+    void setAudioInfo(uint16_t bitrate, BitrateFormat format);
+    void setMuted(bool muted);
+    void setClipping(bool clipping);
   protected:
+    bool _muted = false;
+    bool _clipping = false;
     BitrateFormat _format;
     char _buf[6];
     uint8_t _charWidth;
-    uint16_t _dimension, _bitrate, _textheight;
+    uint16_t _dimension, _width, _bitrate, _textheight;
     void _draw();
     void _clear();
     void _charSize(uint8_t textsize, uint8_t& width, uint16_t& height);

@@ -19,7 +19,7 @@ void encoder2Loop();
 void irLoop();
 void irNumber(uint8_t num);
 void irBlink();
-void controlsEvent(bool toRight, int8_t volDelta = 0);
+void controlsEvent(bool toRight, long volDelta = 0);
 
 void onBtnClick(int id);
 void onBtnDoubleClick(int id);
@@ -28,7 +28,6 @@ void onBtnLongPressStart(int id);
 void onBtnLongPressStop(int id);
 
 void setIRTolerance(uint8_t tl);
-void setEncAcceleration(uint16_t acc);
 void flipTS();
 
 extern __attribute__((weak)) void ctrls_on_loop();

@@ -26,7 +26,6 @@ void DspCore::initDisplay() {
   I2CSSD1305.begin(I2C_SDA, I2C_SCL);
 #endif
   if (!begin(SCREEN_ADDRESS)) {
-    Serial.println(F("SSD1305 allocation failed"));
     for (;;); // Don't proceed, loop forever
   }
 #include "tools/oledcolorfix.h"

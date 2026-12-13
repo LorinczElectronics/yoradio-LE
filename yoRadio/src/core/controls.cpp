@@ -1,11 +1,14 @@
+#include <atomic>
 #include "Arduino.h"
 #include "options.h"
+#include "../displays/widgets/studio_volume.h"
 #include "controls.h"
 #include "config.h"
 #include "player.h"
 #include "display.h"
 #include "network.h"
 #include "netserver.h"
+#include "neopixels.h"
 #include "../pluginsManager/pluginsManager.h"
 
 long encOldPosition  = 0;
@@ -21,6 +24,68 @@ int lpId = -1;
 #include "../OneButton/OneButton.h"
 OneButton button[] {{BTN_LEFT, true, BTN_INTERNALPULLUP}, {BTN_CENTER, true, BTN_INTERNALPULLUP}, {BTN_RIGHT, true, BTN_INTERNALPULLUP}, {ENC_BTNB, true, ENC_INTERNALPULLUP}, {BTN_UP, true, BTN_INTERNALPULLUP}, {BTN_DOWN, true, BTN_INTERNALPULLUP}, {ENC2_BTNB, true, ENC2_INTERNALPULLUP}, {BTN_MODE, true, BTN_INTERNALPULLUP}};
 constexpr uint8_t nrOfButtons = sizeof(button) / sizeof(button[0]);
+namespace {
+enum class ButtonEventType : uint8_t { Click, DoubleClick, HoldStart, HoldStop };
+struct ButtonEvent { ButtonEventType type; uint8_t id; };
+QueueHandle_t buttonEvents = nullptr;
+bool samplerAttempted = false, samplerRunning = false;
+TaskHandle_t buttonSamplerHandle=nullptr;
+std::atomic<bool> acceptButtonEvents{false};
+std::atomic<unsigned> droppedButtonEvents{0};
+
+void dispatchButtonEvent(const ButtonEvent& event) {
+#if DSP_MODEL==DSP_SSD1322
+  static uint8_t standbyWakeHolds=0;
+  const uint8_t buttonMask = uint8_t(1U << event.id);
+  if (event.type == ButtonEventType::HoldStop && (standbyWakeHolds & buttonMask)) {
+    standbyWakeHolds &= ~buttonMask;
+    return;
+  }
+  if (display.wakeStandbyClock()) {
+    if (event.type == ButtonEventType::HoldStart) standbyWakeHolds |= buttonMask;
+    return;
+  }
+#endif
+  switch (event.type) {
+    case ButtonEventType::Click: onBtnClick(event.id); break;
+    case ButtonEventType::DoubleClick: onBtnDoubleClick(event.id); break;
+    case ButtonEventType::HoldStart: onBtnLongPressStart(event.id); break;
+    case ButtonEventType::HoldStop: onBtnLongPressStop(event.id); break;
+  }
+}
+void postButtonEvent(ButtonEventType type, uint8_t id) {
+  if (!acceptButtonEvents.load()) return;
+  const ButtonEvent event = {type, id};
+  if (!buttonEvents) { dispatchButtonEvent(event); return; } // Main-loop fallback only.
+  if (xQueueSend(buttonEvents, &event, 0) != pdTRUE) droppedButtonEvents.fetch_add(1);
+}
+void sampleButtons() {
+  const uint8_t pins[]={BTN_LEFT,BTN_CENTER,BTN_RIGHT,ENC_BTNB,BTN_UP,BTN_DOWN,ENC2_BTNB,BTN_MODE};
+  for (uint8_t i=0;i<nrOfButtons;++i) if (pins[i]!=255) button[i].tick();
+}
+void buttonSamplerTask(void*) {
+  TickType_t lastWake = xTaskGetTickCount();
+  const TickType_t interval = pdMS_TO_TICKS(5) ? pdMS_TO_TICKS(5) : 1;
+  for (;;) {
+    if (!acceptButtonEvents.load()) {
+      ulTaskNotifyTake(pdTRUE,portMAX_DELAY);
+      for (auto& input:button) input.reset();
+      lastWake=xTaskGetTickCount();
+      continue;
+    }
+    sampleButtons();
+    vTaskDelayUntil(&lastWake, interval);
+  }
+}
+void startButtonSampler() {
+  if (samplerAttempted) return;
+  samplerAttempted = true;
+  if (!buttonEvents) return;
+  samplerRunning = xTaskCreatePinnedToCore(buttonSamplerTask, "buttons", 2048, nullptr,
+                                           1, &buttonSamplerHandle, 0) == pdPASS;
+  if (!samplerRunning) (void)0;
+}
+}
 #endif
 
 #if ENC_HALFQUARD==false
@@ -88,33 +153,43 @@ void IRAM_ATTR readEncoder2ISR()
 void initControls() {
   
 #if ENC_BTNL!=255
+  encoder.disableAcceleration();
   encoder.begin();
   encoder.setup(readEncoderISR);
+#if ENC_BTNL!=255 && ENC2_BTNL!=255 && !defined(DUMMYDISPLAY)
+  encoder.setBoundaries(-1000000, 1000000, false);
+#else
   encoder.setBoundaries(0, 254, true);
-  encoder.setAcceleration(config.store.encacc);
+#endif
 #endif
 #if ENC2_BTNL!=255
+  encoder2.disableAcceleration();
   encoder2.begin();
   encoder2.setup(readEncoder2ISR);
+#if ENC_BTNL!=255 && ENC2_BTNL!=255 && !defined(DUMMYDISPLAY)
+  encoder2.setBoundaries(-1000000, 1000000, false);
+#else
   encoder2.setBoundaries(0, 254, true);
-  encoder2.setAcceleration(config.store.encacc);
+#endif
 #endif
 
 #if ISPUSHBUTTONS
+  buttonEvents=xQueueCreate(32,sizeof(ButtonEvent));
+  if (!buttonEvents) (void)0;
   for (int i = 0; i < nrOfButtons; i++)
   {
     if ((i == 0 && BTN_LEFT == 255) || (i == 1 && BTN_CENTER == 255) || (i == 2 && BTN_RIGHT == 255) || (i == 3 && ENC_BTNB == 255) || (i == 4 && BTN_UP == 255) || (i == 5 && BTN_DOWN == 255) || (i == 6 && ENC2_BTNB == 255) || (i == 7 && BTN_MODE == 255)) continue;
     button[i].attachClick([](void* p) {
-      onBtnClick((int)p);
+      postButtonEvent(ButtonEventType::Click, static_cast<uint8_t>(reinterpret_cast<uintptr_t>(p)));
     }, (void*)i);
     button[i].attachDoubleClick([](void* p) {
-      onBtnDoubleClick((int)p);
+      postButtonEvent(ButtonEventType::DoubleClick, static_cast<uint8_t>(reinterpret_cast<uintptr_t>(p)));
     }, (void*)i);
     button[i].attachLongPressStart([](void* p) {
-      onBtnLongPressStart((int)p);
+      postButtonEvent(ButtonEventType::HoldStart, static_cast<uint8_t>(reinterpret_cast<uintptr_t>(p)));
     }, (void*)i);
     button[i].attachLongPressStop([](void* p) {
-      onBtnLongPressStop((int)p);
+      postButtonEvent(ButtonEventType::HoldStop, static_cast<uint8_t>(reinterpret_cast<uintptr_t>(p)));
     }, (void*)i);
     button[i].setClickTicks(BTN_CLICK_TICKS);
     button[i].setPressTicks(BTN_PRESS_TICKS);
@@ -135,8 +210,20 @@ void initControls() {
 }
 
 void loopControls() {
-  if(display.mode()==UPDATING || display.mode()==SDCHANGE) return;
-  if(SDC_CS==255 && display.mode()==LOST) return;
+  const bool enabled=display.mode()!=UPDATING && display.mode()!=SDCHANGE &&
+    !(SDC_CS==255 && display.mode()==LOST);
+#if ISPUSHBUTTONS
+  const bool wasEnabled=acceptButtonEvents.exchange(enabled);
+  if (enabled && !wasEnabled && buttonSamplerHandle) xTaskNotifyGive(buttonSamplerHandle);
+  if (!enabled) {
+    if (buttonEvents) xQueueReset(buttonEvents);
+    lpId=-1;
+    return;
+  }
+  startButtonSampler();
+#else
+  if (!enabled) return;
+#endif
   if(ctrls_on_loop) ctrls_on_loop();
 #if ENC_BTNL!=255
   encoder1Loop();
@@ -145,15 +232,15 @@ void loopControls() {
   encoder2Loop();
 #endif
 #if ISPUSHBUTTONS
-  for (unsigned i = 0; i < nrOfButtons; i++)
-  {
-    if ((i == 0 && BTN_LEFT == 255) || (i == 1 && BTN_CENTER == 255) || (i == 2 && BTN_RIGHT == 255) || (i == 3 && ENC_BTNB == 255) || (i == 4 && BTN_UP == 255) || (i == 5 && BTN_DOWN == 255) || (i == 6 && ENC2_BTNB == 255)) continue;
-    button[i].tick();
-    if (lpId >= 0) {
-      if (DSP_MODEL == DSP_DUMMY && (lpId == 4 || lpId == 5)) continue;
-      onBtnDuringLongPress(lpId);
-    }
+  if (!samplerRunning) sampleButtons();
+  ButtonEvent event;
+  if (buttonEvents && xQueueReceive(buttonEvents,&event,0)==pdTRUE) dispatchButtonEvent(event);
+  if (droppedButtonEvents.exchange(0)) {
+    if (buttonEvents) xQueueReset(buttonEvents);
+    lpId=-1;
   }
+  if (lpId>=0 && !(DSP_MODEL==DSP_DUMMY && (lpId==4 || lpId==5)))
+    onBtnDuringLongPress(lpId);
 #endif
 #if IR_PIN!=255
   irLoop();
@@ -166,14 +253,93 @@ void loopControls() {
 void encodersLoop(yoEncoder *enc, bool first){
   if (network.status != CONNECTED && network.status!=SDREADY) return;
   if(display.mode()==LOST) return;
-  int8_t encoderDelta = enc->encoderChanged();
+#if ENC_BTNL!=255 && ENC2_BTNL!=255 && !defined(DUMMYDISPLAY)
+  // Dedicated encoder roles. Wait for page transitions without blocking loop().
+  static bool waitingForStations=false;
+  static long pendingStationDelta=0;
+  static uint32_t stationRequestedAt=0;
+  auto stepStation=[](long delta) {
+    const uint16_t count=config.playlistLength();
+    if (!count || !delta) return;
+    int station=display.currentPlItem+(delta>0?1:-1);
+    if (station<1) station=count;
+    if (station>count) station=1;
+    display.currentPlItem=station;
+    display.tryPutRequest(DRAWPLAYLIST,station);
+  };
+#if DSP_MODEL==DSP_SSD1322
+  if (display.mode()==EQMENU || display.mode()==DISPLAYLIGHTS) {
+    waitingForStations=false;
+    pendingStationDelta=0;
+    const long delta=enc->takeRelativeChange();
+    if (delta) display.tryPutRequest(first ? MENUADJUST : MENUSELECT, constrain(delta, -32L, 32L));
+    return;
+  }
+#endif
+  if (first) {
+    const long delta=enc->takeRelativeChange();
+    if (!delta) return;
+#if DSP_MODEL==DSP_SSD1322
+    if (display.wakeStandbyClock()) return;
+#endif
+    waitingForStations=false;
+    pendingStationDelta=0;
+    display.numOfNextStation=0;
+    if (display.mode()==VOL || display.tryPutRequest(NEWMODE,VOL))
+      NeoPixels::rotateRing(false,delta>0);
+    const long percent = static_cast<long>(StudioVolume::percent(player.requestedVolume()));
+    const long next = constrain(percent + delta, 0L, 100L);
+    player.setVol(static_cast<uint8_t>(StudioVolume::rawFromPercent(next)));
+    return;
+  }
+  if (waitingForStations) {
+    if (display.mode()==STATIONS) {
+      waitingForStations=false;
+      stepStation(pendingStationDelta);
+      pendingStationDelta=0;
+    } else if (uint32_t(millis()-stationRequestedAt)>=1000) {
+      waitingForStations=false;
+      pendingStationDelta=0;
+    } else return;
+  }
+  const long delta=enc->takeRelativeChange();
+  if (!delta) return;
+#if DSP_MODEL==DSP_SSD1322
+  if (display.wakeStandbyClock()) return;
+#endif
+  if (display.mode()!=STATIONS) {
+    if (!display.tryPutRequest(NEWMODE,STATIONS)) return;
+    waitingForStations=true;
+    pendingStationDelta=delta;
+    stationRequestedAt=millis();
+  } else stepStation(delta);
+  NeoPixels::rotateRing(true,delta>0);
+  return;
+#else
+#if !defined(DUMMYDISPLAY) || defined(USE_NEXTION)
+  static long pendingDelta = 0;
+  static uint32_t requestedAt = 0;
+  if (!first && pendingDelta) {
+    if (display.mode() == STATIONS) {
+      controlsEvent(pendingDelta > 0, pendingDelta);
+      pendingDelta = 0;
+    } else if (uint32_t(millis()-requestedAt) >= 1000) {
+      pendingDelta = 0;
+    } else return;
+  }
+#endif
+  const long encoderDelta = enc->encoderChanged();
   if (encoderDelta!=0)
   {
+#if DSP_MODEL==DSP_SSD1322
+    if (display.wakeStandbyClock()) return;
+#endif
+    NeoPixels::rotateRing(!first,encoderDelta>0);
     uint8_t encBtnState = digitalRead(first?ENC_BTNB:ENC2_BTNB);
 #   if defined(DUMMYDISPLAY) && !defined(USE_NEXTION)
     first = first?(first && encBtnState):(!encBtnState);
     if(first){
-      int nv = config.store.volume+encoderDelta;
+      int64_t nv = static_cast<int64_t>(config.store.volume)+encoderDelta;
       if(nv<0) nv=0;
       if(nv>254) nv=254;
       player.setVol((uint8_t)nv);  
@@ -189,13 +355,17 @@ void encodersLoop(yoEncoder *enc, bool first){
           if(encoderDelta > 0) player.next(); else player.prev();
           return;
         }
-        display.putRequest(NEWMODE, STATIONS);
-        while(display.mode() != STATIONS) {delay(10);}
+        if (display.tryPutRequest(NEWMODE, STATIONS)) {
+          pendingDelta = encoderDelta;
+          requestedAt = millis();
+        }
+        return;
       }
       controlsEvent(encoderDelta > 0, encoderDelta);
     }
 #   endif
   }
+#endif // dedicated dual encoder routing
 }
 #endif
 
@@ -212,16 +382,6 @@ void encoder2Loop() {
 #endif
 
 #if IR_PIN!=255
-void irBlink() {
-  if(REAL_LEDBUILTIN==255) return;
-  if (player.status() == STOPPED) {
-    for (uint8_t i = 0; i < 7; i++) {
-      digitalWrite(REAL_LEDBUILTIN, !digitalRead(REAL_LEDBUILTIN));
-      delay(100);
-    }
-  }
-}
-
 void irNumber(uint8_t num) {
   uint16_t s;
   if (display.numOfNextStation == 0 && num == 0) return;
@@ -235,10 +395,11 @@ void irNumber(uint8_t num) {
 
 void irLoop() {
   if (irrecv.decode(&irResults)) {
+    irrecv.resume();
     if(irResults.value<256) return;
     if (netserver.irRecordEnable) {
-      Serial.print(resultToHumanReadableBasic(&irResults));
-      Serial.println("--------------------------");
+      if (irResults.repeat || irResults.value == kRepeat) return;
+      if (config.irindex < 0 || config.irindex >= IR_BUTTON_COUNT || config.irchck >= IR_CODE_SLOTS) return;
       config.ircodes.irVals[config.irindex][config.irchck]=irResults.value;
       netserver.irToWs(typeToString(irResults.decode_type, irResults.repeat).c_str(), irResults.value);
       return;
@@ -267,7 +428,6 @@ void irLoop() {
           }
           switch (target){
             case IR_PLAY: {
-                irBlink();
                 if (display.mode() == NUMBERS) {
                   display.putRequest(NEWMODE, PLAYER);
                   player.sendCommand({PR_PLAY, display.numOfNextStation});
@@ -360,6 +520,25 @@ void irLoop() {
 #endif // if IR_PIN!=255
 
 void onBtnLongPressStart(int id) {
+#if ENC_BTNL!=255 && ENC2_BTNL!=255 && !defined(DUMMYDISPLAY)
+  if (id==EVT_ENCBTNB) {
+#if DSP_MODEL==DSP_SSD1322
+    if (display.mode()==PLAYER || display.mode()==VOL) display.tryPutRequest(NEWMODE,EQMENU);
+#else
+    display.tryPutRequest(NEWMODE,display.mode()==VOL?PLAYER:VOL);
+#endif
+    return;
+  }
+  if (id==EVT_ENC2BTNB) {
+#if DSP_MODEL==DSP_SSD1322
+    if (display.mode()==PLAYER) display.tryPutRequest(NEWMODE,DISPLAYLIGHTS);
+    else if (display.mode()==STATIONS) display.tryPutRequest(NEWMODE,PLAYER);
+#else
+    display.tryPutRequest(NEWMODE,display.mode()==STATIONS?PLAYER:STATIONS);
+#endif
+    return;
+  }
+#endif
   switch ((controlEvt_e)id) {
     case EVT_BTNLEFT:
     case EVT_BTNRIGHT:
@@ -448,7 +627,7 @@ void onBtnDuringLongPress(int id) {
   }
 }
 
-void controlsEvent(bool toRight, int8_t volDelta) {
+void controlsEvent(bool toRight, long volDelta) {
   if (display.mode() == NUMBERS) {
     display.numOfNextStation = 0;
     display.putRequest(NEWMODE, PLAYER);
@@ -458,7 +637,7 @@ void controlsEvent(bool toRight, int8_t volDelta) {
       display.putRequest(NEWMODE, VOL);
     #endif
     if(volDelta!=0){
-      int nv = config.store.volume+volDelta;
+      int64_t nv = static_cast<int64_t>(config.store.volume)+volDelta;
       if(nv<0) nv=0;
       if(nv>254) nv=254;
       player.setVol((uint8_t)nv);
@@ -482,6 +661,28 @@ void onBtnClick(int id) {
   controlEvt_e btnid = static_cast<controlEvt_e>(id);
   pm.on_btn_click(btnid);
   if (network.status != CONNECTED && network.status!=SDREADY && (controlEvt_e)id!=EVT_BTNMODE && !passBnCenter) return;
+#if DSP_MODEL==DSP_SSD1322
+  if ((display.mode()==EQMENU || display.mode()==DISPLAYLIGHTS) && passBnCenter) {
+    if (btnid==EVT_ENCBTNB) display.requestCloseMenu();
+    return;
+  }
+  if (passBnCenter && display.mode() == VOL) {
+    display.requestCloseMenu();
+    return;
+  }
+#endif
+  if (btnid == EVT_ENCBTNB && display.mode() == PLAYER &&
+      (network.status == CONNECTED || network.status == SDREADY)) {
+    static uint8_t previousVolume = 0;
+    const uint8_t volume = player.requestedVolume();
+    if (volume) {
+      previousVolume = volume;
+      player.setVol(0);
+    } else if (previousVolume) {
+      player.setVol(previousVolume);
+    }
+    return;
+  }
   switch (btnid) {
     case EVT_BTNLEFT: {
         controlsEvent(false);
@@ -505,6 +706,7 @@ void onBtnClick(int id) {
         }
         if (display.mode() == STATIONS) {
           display.putRequest(NEWMODE, PLAYER);
+          if (btnid == EVT_ENCBTNB) break; // Right encoder cancels the selection.
           #ifdef DSP_LCD
             delay(200);
           #endif
@@ -559,10 +761,28 @@ void onBtnClick(int id) {
 }
 
 void onBtnDoubleClick(int id) {
+#if DSP_MODEL==DSP_SSD1322
+  if ((display.mode()==EQMENU || display.mode()==DISPLAYLIGHTS) && (id==EVT_ENCBTNB || id==EVT_ENC2BTNB)) {
+    if (id==EVT_ENCBTNB) display.requestCloseMenu();
+    return;
+  }
+#endif
   if (display.mode() == SCREENSAVER || display.mode() == SCREENBLANK) {
     display.putRequest(NEWMODE, PLAYER);
     return;
   }
+#if ENC_BTNL!=255 && ENC2_BTNL!=255 && !defined(DUMMYDISPLAY)
+  if (id==EVT_ENCBTNB && display.mode()==VOL) {
+    display.tryPutRequest(NEWMODE,PLAYER);
+    return;
+  }
+  if (id==EVT_ENC2BTNB && (display.mode()==VOL || display.mode()==NUMBERS)) {
+    display.numOfNextStation=0;
+    display.tryPutRequest(NEWMODE,PLAYER);
+    player.toggle();
+    return;
+  }
+#endif
   switch ((controlEvt_e)id) {
     case EVT_BTNLEFT: {
         if (display.mode() != PLAYER) return;
@@ -591,15 +811,6 @@ void setIRTolerance(uint8_t tl){
   config.saveValue(&config.store.irtlp, tl);
 #if IR_PIN!=255
   irrecv.setTolerance(config.store.irtlp);
-#endif
-}
-void setEncAcceleration(uint16_t acc){
-  config.saveValue(&config.store.encacc, acc);
-#if ENC_BTNL!=255
-  encoder.setAcceleration(config.store.encacc);
-#endif
-#if ENC2_BTNL!=255
-  encoder2.setAcceleration(config.store.encacc);
 #endif
 }
 void flipTS(){

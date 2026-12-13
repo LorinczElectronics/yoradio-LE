@@ -55,7 +55,6 @@ class Nextion {
     void  bitratePic(uint8_t pic);
     void  audioinfo(const char* info);
     void  rssi();
-    void  weatherVisible(uint8_t vis);
     void  localTime(struct tm timeinfo);
     void  drawPlaylist(uint16_t currentPlItem);
     void  printPLitem(uint8_t pos, const char* item);

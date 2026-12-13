@@ -5,6 +5,9 @@
 #include <SPI.h>
 #include <SPIFFS.h>
 #include <EEPROM.h>
+#if DSP_MODEL==DSP_SSD1322
+#include <atomic>
+#endif
 #include "../displays/widgets/widgetsconfig.h" //BitrateFormat
 
 #define EEPROM_SIZE       768
@@ -23,7 +26,6 @@
 #define REAL_INDEX   config.getMode()==PM_WEB?INDEX_PATH:INDEX_SD_PATH
 
 #define MAX_PLAY_MODE   1
-#define WEATHERKEY_LENGTH 58
 #define MDNS_LENGTH 24
 
 #if ESP_ARDUINO_VERSION >= ESP_ARDUINO_VERSION_VAL(3, 0, 0)
@@ -47,7 +49,6 @@ struct theme_t {
   uint16_t title2;
   uint16_t digit;
   uint16_t div;
-  uint16_t weather;
   uint16_t vumax;
   uint16_t vumin;
   uint16_t clock;
@@ -97,15 +98,15 @@ struct config_t
   uint8_t   contrast;
   char      sntp1[35];
   char      sntp2[35];
-  bool      showweather;
-  char      weatherlat[10];
-  char      weatherlon[10];
-  char      weatherkey[WEATHERKEY_LENGTH];
+  bool      _unusedFlag; // Legacy EEPROM slot; preserve subsequent offsets.
+  char      _unusedText1[10];
+  char      _unusedText2[10];
+  char      _unusedText3[58];
   uint16_t  _reserved;
   uint16_t  lastSdStation;
   bool      sdsnuffle;
-  uint8_t   volsteps;
-  uint16_t  encacc;
+  uint8_t   _reservedVolumeSteps; // Keep existing EEPROM offsets.
+  uint16_t  _reservedEncoderAcceleration;
   uint8_t   play_mode;  //0 WEB, 1 SD
   uint8_t   irtlp;
   bool      btnpullup;
@@ -128,18 +129,19 @@ struct config_t
   char      mdnsname[24];
   bool      skipPlaylistUpDown;
   uint16_t  abuff;
-  bool      telnet;
+  bool      _unusedTelnet; // Legacy EEPROM slot; preserve subsequent offsets.
   bool      watchdog;
   uint16_t  timeSyncInterval;
   uint16_t  timeSyncIntervalRTC;
-  uint16_t  weatherSyncInterval;
+  uint16_t  _unusedInterval;
 };
 
 #if IR_PIN!=255
+enum : uint8_t { IR_BUTTON_COUNT=20, IR_CODE_SLOTS=3 };
 struct ircodes_t
 {
   unsigned int ir_set; //must be 4224
-  uint64_t irVals[20][3];
+  uint64_t irVals[IR_BUTTON_COUNT][IR_CODE_SLOTS];
 };
 #endif
 
@@ -202,19 +204,27 @@ class Config {
     void setStation(const char* station);
     void escapeQuotes(const char* input, char* output, size_t maxLen);
     bool parseCSV(const char* line, char* name, char* url, int &ovol);
-    bool parseJSON(const char* line, char* name, char* url, int &ovol);
+    bool parseJSON(const char* line, char* name, size_t nameSize, char* url, size_t urlSize, int &ovol);
     bool parseWsCommand(const char* line, char* cmd, char* val, uint8_t cSize);
-    bool parseSsid(const char* line, char* ssid, char* pass);
+    bool parseSsid(const char* line, char* ssid, size_t ssidSize, char* pass, size_t passSize);
     bool loadStation(uint16_t station);
     bool initNetwork();
     bool saveWifi();
     void setTimeConf();
     bool saveWifiFromNextion(const char* post);
     void setSmartStart(uint8_t ss);
+#if DSP_MODEL==DSP_SSD1322
+    uint8_t oledMasterCurrent() const { return _oledMasterCurrent.load(); }
+    void setOledMasterCurrent(uint8_t current);
+    uint16_t standbyClockSeconds() const { return _standbyClockSeconds.load(); }
+    void setStandbyClockSeconds(uint16_t seconds);
+    uint8_t neoPixelBrightness() const { return _neoPixelBrightness.load(); }
+    void setNeoPixelBrightness(uint8_t percent);
+#endif
     void setBitrateFormat(BitrateFormat fmt) { configFmt = fmt; }
     void initPlaylist();
     void indexPlaylist();
-    void initSDPlaylist();
+    void initSDPlaylist(bool rescan = false);
     void changeMode(int newmode=-1);
     uint16_t playlistLength();
     uint16_t lastStation(){
@@ -231,7 +241,6 @@ class Config {
     void setBrightness(bool dosave=false);
     void setDspOn(bool dspon, bool saveval = true);
     void sleepForAfter(uint16_t sleepfor, uint16_t sleepafter=0);
-    void bootInfo();
     void doSleepW();
     void setSnuffle(bool sn);
     uint8_t getMode() { return store.play_mode/* & 0b11*/; }
@@ -244,8 +253,6 @@ class Config {
     void setScreensaverPlayingTimeout(uint16_t val);
     void setScreensaverPlayingBlank(bool val);
     void setSntpOne(const char *val);
-    void setShowweather(bool val);
-    void setWeatherKey(const char *val);
     void setSDpos(uint32_t val);
 #if IR_PIN!=255
     void setIrBtn(int val);
@@ -288,6 +295,10 @@ class Config {
       return chipId;
     }
   private:
+#if DSP_MODEL==DSP_SSD1322
+    std::atomic<uint8_t> _oledMasterCurrent{15}, _neoPixelBrightness{100};
+    std::atomic<uint16_t> _standbyClockSeconds{180};
+#endif
     template <class T> int eepromWrite(int ee, const T& value);
     template <class T> int eepromRead(int ee, T& value);
     bool _bootDone;

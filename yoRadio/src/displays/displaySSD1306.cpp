@@ -19,7 +19,6 @@ DspCore::DspCore(): Adafruit_SSD1306(128, ((DSP_MODEL==DSP_SSD1306)?64:32), &I2C
 void DspCore::initDisplay() {
   I2CSSD1306.begin(I2C_SDA, I2C_SCL);
   if (!begin(SSD1306_SWITCHCAPVCC, SCREEN_ADDRESS)) {
-    Serial.println(F("SSD1306 allocation failed"));
     for (;;); // Don't proceed, loop forever
   }
 #include "tools/oledcolorfix.h"

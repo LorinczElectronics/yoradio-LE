@@ -6,6 +6,7 @@
  *  Updated on: 27.05.2022
  */
 #include "mp3_decoder.h"
+#include <esp_heap_caps.h>
 /* clip to range [-2^n, 2^n - 1] */
 #if 0 //Fast on ARM:
 #define CLIP_2N(y, n) { \
@@ -1528,31 +1529,31 @@ void MP3Decoder_ClearBuffer(void) {
  *
  **********************************************************************************************************************/
 
-#ifdef CONFIG_IDF_TARGET_ESP32S3
-    // ESP32-S3: If there is PSRAM, prefer it
-    #define __malloc_heap_psram(size) \
-        heap_caps_malloc_prefer(size, 2, MALLOC_CAP_DEFAULT|MALLOC_CAP_SPIRAM, MALLOC_CAP_DEFAULT|MALLOC_CAP_INTERNAL)
-#else
-    // ESP32, PSRAM is too slow, prefer SRAM
-    #define __malloc_heap_psram(size) \
-        heap_caps_malloc_prefer(size, 2, MALLOC_CAP_DEFAULT|MALLOC_CAP_INTERNAL, MALLOC_CAP_DEFAULT|MALLOC_CAP_SPIRAM)
-#endif
+// Keep large sample/history workspaces outside scarce internal 8-bit RAM.
+// With PSRAM present, allocation failure is reported rather than silently
+// consuming the web UI's internal heap. Boards without PSRAM retain SRAM use.
+static void* mp3WorkingAlloc(size_t bytes) {
+    const uint32_t caps = psramFound() ? MALLOC_CAP_SPIRAM : MALLOC_CAP_INTERNAL;
+    return heap_caps_malloc(bytes, caps | MALLOC_CAP_8BIT);
+}
+static void* mp3StateAlloc(size_t bytes) {
+    return heap_caps_malloc(bytes, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+}
 
 bool MP3Decoder_AllocateBuffers(void) {
-    if(!m_MP3DecInfo)       {m_MP3DecInfo    = (MP3DecInfo_t*)    __malloc_heap_psram(sizeof(MP3DecInfo_t)   );}
-    if(!m_FrameHeader)      {m_FrameHeader   = (FrameHeader_t*)   __malloc_heap_psram(sizeof(FrameHeader_t)  );}
-    if(!m_SideInfo)         {m_SideInfo      = (SideInfo_t*)      __malloc_heap_psram(sizeof(SideInfo_t)     );}
-    if(!m_ScaleFactorJS)    {m_ScaleFactorJS = (ScaleFactorJS_t*) __malloc_heap_psram(sizeof(ScaleFactorJS_t));}
-    if(!m_HuffmanInfo)      {m_HuffmanInfo   = (HuffmanInfo_t*)   __malloc_heap_psram(sizeof(HuffmanInfo_t)  );}
-    if(!m_DequantInfo)      {m_DequantInfo   = (DequantInfo_t*)   __malloc_heap_psram(sizeof(DequantInfo_t)  );}
-    if(!m_IMDCTInfo)        {m_IMDCTInfo     = (IMDCTInfo_t*)     __malloc_heap_psram(sizeof(IMDCTInfo_t)    );}
-    if(!m_SubbandInfo)      {m_SubbandInfo   = (SubbandInfo_t*)   __malloc_heap_psram(sizeof(SubbandInfo_t)  );}
-    if(!m_MP3FrameInfo)     {m_MP3FrameInfo  = (MP3FrameInfo_t*)  __malloc_heap_psram(sizeof(MP3FrameInfo_t) );}
+    if(!m_MP3DecInfo)       {m_MP3DecInfo    = (MP3DecInfo_t*)    mp3WorkingAlloc(sizeof(MP3DecInfo_t)   );}
+    if(!m_FrameHeader)      {m_FrameHeader   = (FrameHeader_t*)   mp3StateAlloc(sizeof(FrameHeader_t)  );}
+    if(!m_SideInfo)         {m_SideInfo      = (SideInfo_t*)      mp3StateAlloc(sizeof(SideInfo_t)     );}
+    if(!m_ScaleFactorJS)    {m_ScaleFactorJS = (ScaleFactorJS_t*) mp3StateAlloc(sizeof(ScaleFactorJS_t));}
+    if(!m_HuffmanInfo)      {m_HuffmanInfo   = (HuffmanInfo_t*)   mp3WorkingAlloc(sizeof(HuffmanInfo_t)  );}
+    if(!m_DequantInfo)      {m_DequantInfo   = (DequantInfo_t*)   mp3WorkingAlloc(sizeof(DequantInfo_t)  );}
+    if(!m_IMDCTInfo)        {m_IMDCTInfo     = (IMDCTInfo_t*)     mp3WorkingAlloc(sizeof(IMDCTInfo_t)    );}
+    if(!m_SubbandInfo)      {m_SubbandInfo   = (SubbandInfo_t*)   mp3WorkingAlloc(sizeof(SubbandInfo_t)  );}
+    if(!m_MP3FrameInfo)     {m_MP3FrameInfo  = (MP3FrameInfo_t*)  mp3StateAlloc(sizeof(MP3FrameInfo_t) );}
 
     if(!m_MP3DecInfo || !m_FrameHeader || !m_SideInfo || !m_ScaleFactorJS || !m_HuffmanInfo ||
        !m_DequantInfo || !m_IMDCTInfo || !m_SubbandInfo || !m_MP3FrameInfo) {
         MP3Decoder_FreeBuffers();
-        log_e("not enough memory to allocate mp3decoder buffers");
         return false;
     }
     MP3Decoder_ClearBuffer();
@@ -1636,10 +1637,10 @@ int DecodeHuffmanPairs(int *xy, int nVals, int tabIdx, int bitsLeft, unsigned ch
 //    assert(tabIdx >= 0);
 //    assert(tabType != invalidTab);
 
-    if((nVals & 0x01)){log_i("assert(!(nVals & 0x01))"); return -1;}
-    if(!(tabIdx < m_HUFF_PAIRTABS)){log_i("assert(tabIdx < m_HUFF_PAIRTABS)"); return -1;}
-    if(!(tabIdx >= 0)){log_i("(tabIdx >= 0)"); return -1;}
-    if(!(tabType != invalidTab)){log_i("(tabType != invalidTab)"); return -1;}
+    if((nVals & 0x01)){(void)0; return -1;}
+    if(!(tabIdx < m_HUFF_PAIRTABS)){(void)0; return -1;}
+    if(!(tabIdx >= 0)){(void)0; return -1;}
+    if(!(tabType != invalidTab)){(void)0; return -1;}
 
 
     /* initially fill cache with any partial byte */

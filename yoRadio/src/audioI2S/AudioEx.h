@@ -11,7 +11,11 @@
 
 #pragma once
 #pragma GCC optimize ("Ofast")
+#include "../core/audio_signal.h"
 #include <vector>
+#include <atomic>
+namespace Hls { struct State; }
+#include "graphic_eq.h"
 #include <Arduino.h>
 #include <libb64/cencode.h>
 #include <esp32-hal-log.h>
@@ -91,9 +95,11 @@ extern __attribute__((weak)) void audio_icydescription(const char*);
 extern __attribute__((weak)) void audio_lasthost(const char*);
 extern __attribute__((weak)) void audio_eof_speech(const char*);
 extern __attribute__((weak)) void audio_eof_stream(const char*); // The webstream comes to an end
+extern __attribute__((weak)) void audio_process_extern24(int32_t* buff, uint16_t frames, bool *continueI2S); // signed, right-aligned stereo 24-bit
 extern __attribute__((weak)) void audio_process_extern(int16_t* buff, uint16_t len, bool *continueI2S); // record audiodata or send via BT
 extern __attribute__((weak)) void audio_progress(uint32_t startpos, uint32_t endpos);
 extern __attribute__((weak)) void audio_error(const char*);
+extern __attribute__((weak)) void audio_unsupported(const char*);
 
 #define AUDIO_INFO(...) {char buff[512 + 64]; snprintf(buff, sizeof(buff),__VA_ARGS__); if(audio_info) audio_info(buff);}
 #define AUDIO_ERROR(...) {char buff[512 + 64]; snprintf(buff, sizeof(buff),__VA_ARGS__); if(audio_error) audio_error(buff);}
@@ -137,6 +143,7 @@ public:
     size_t   freeSpace();                       // number of free bytes to overwrite
     size_t   writeSpace();                      // space fom writepointer to bufferend
     size_t   bufferFilled();                    // returns the number of filled bytes
+    size_t   usableCapacity() const { return m_buffSize ? m_buffSize-1 : 0; }
     void     bytesWritten(size_t bw);           // update writepointer
     void     bytesWasRead(size_t br);           // update readpointer
     uint8_t* getWritePtr();                     // returns the current writepointer
@@ -147,19 +154,16 @@ public:
     bool     havePSRAM() { return m_f_psram; };
 
 protected:
-    size_t   m_buffSizePSRAM    = 300000;   // most webstreams limit the advance to 100...300Kbytes
+    size_t   m_buffSizePSRAM    = 768 * 1024; // External-RAM reserve for bursty lossless streams.
     //size_t   m_buffSizeRAM      = 1600 * 5;
     size_t   m_buffSizeRAM      = 1600;
     size_t   m_buffSize         = 0;
-    size_t   m_freeSpace        = 0;
-    size_t   m_writeSpace       = 0;
-    size_t   m_dataLength       = 0;
     size_t   m_resBuffSizeRAM   = 1600;     // reserved buffspace, >= one mp3  frame
-    size_t   m_resBuffSizePSRAM = 4096 * 4; // reserved buffspace, >= one flac frame
+    size_t   m_resBuffSizePSRAM = 65535; // native 24-bit frame wrap mirror; same total PSRAM allocation
     size_t   m_maxBlockSize     = 1600;
     uint8_t* m_buffer           = NULL;
-    uint8_t* m_writePtr         = NULL;
-    uint8_t* m_readPtr          = NULL;
+    std::atomic<uint8_t*> m_writePtr{nullptr}; // Producer publishes written bytes.
+    std::atomic<uint8_t*> m_readPtr{nullptr};  // Consumer publishes released bytes.
     uint8_t* m_endPtr           = NULL;
     bool     m_f_start          = true;
     bool     m_f_init           = false;
@@ -169,13 +173,18 @@ protected:
 
 struct Audio;
 
+struct OggFlacPacketReader;
+struct OggIcyMetadata;
 class Audio : private AudioBuffer{
 
     AudioBuffer InBuff; // instance of input buffer
+    OggFlacPacketReader* m_oggFlac = nullptr;
 
 public:
     Audio(bool internalDAC = false, uint8_t channelEnabled = 3, uint8_t i2sPort = I2S_NUM_0); // #99
     ~Audio();
+    String oggFlacReport() const;
+    String connectionReport() const;
     void setBufsize(int rambuf_sz, int psrambuf_sz);
     bool connecttohost(const char* host, const char* user = "", const char* pwd = "");
     bool connecttospeech(const char* speech, const char* lang);
@@ -203,6 +212,8 @@ public:
     uint32_t getFileSize();
     uint32_t getFilePos();
     uint32_t getSampleRate();
+    uint32_t getPlaybackSampleRate() const;
+    uint8_t getPlaybackBitDepth() const;
     uint8_t  getBitsPerSample();
     uint8_t  getChannels();
     uint32_t getBitRate(bool avg = false);
@@ -218,12 +229,15 @@ public:
     
     bool     eofHeader;
     esp_err_t i2s_mclk_pin_select(const uint8_t pin);
+    uint32_t inBufferCapacity() const { return InBuff.usableCapacity(); }
     uint32_t inBufferFilled(); // returns the number of stored bytes in the inputbuffer
     uint32_t inBufferFree();   // returns the number of free bytes in the inputbuffer
     void setTone(int8_t gainLowPass, int8_t gainBandPass, int8_t gainHighPass);
+    void setGraphicEq(uint64_t settings);
+    int eqAutoReductionDb() const { return m_graphicEq.autoReductionDb(); }
     void setI2SCommFMT_LSB(bool commFMT);
     int getCodec() {return m_codec;}
-    const char *getCodecname() {return codecname[m_codec];}
+    const char *getCodecname() {return m_aacPsActive ? "AACs" : m_aacSbrActive ? "AAC+" : codecname[m_codec];}
 private:
 
     #ifndef ESP_ARDUINO_VERSION_VAL
@@ -235,40 +249,66 @@ private:
     void UTF8toASCII(char* str);
     bool latinToUTF8(char* buff, size_t bufflen);
     //void setDefaults(); // free buffers and set defaults
-    void initInBuff();
+    bool initInBuff();
     bool httpPrint(const char* host);
+    void setExpectedStationFormat(const char* target);
     void processLocalFile();
     void processWebStream();
+    void processOggWebStream();
+    bool startOggReceiver();
+    void stopOggReceiver();
+    bool pumpOggReceiver();
+    static void oggReceiverTask(void* instance);
+    void recordOggError(const char* message);
+    void sampleOggTransport(uint32_t plaintextAvailable);
     void processWebFile();
-    void processWebStreamTS();
-    void processWebStreamHLS();
+    void processHls();
+    bool ensureHls();
+    void releaseHls();
+    void failHls(const char*,bool unsupported=false);
+    void retryHls(const char*);
+    bool requestHls(const char*,bool);
+    bool requestHlsSegment();
+    void readHlsHeader();
+    void readHlsBody();
+    void feedHlsSegment();
+    void playHlsAudio();
+    Hls::State* m_hls=nullptr;
     void playAudioData();
     bool readPlayListData();
     const char* parsePlaylist_M3U();
     const char* parsePlaylist_PLS();
     const char* parsePlaylist_ASX();
-    const char* parsePlaylist_M3U8();
-    bool STfromEXTINF(char* str);
     void showCodecParams();
     int  findNextSync(uint8_t* data, size_t len);
     int  sendBytes(uint8_t* data, size_t len);
+    void resetLiveBitrate();
+    void measureLiveBitrate(size_t bytes, uint32_t frames);
     void compute_audioCurrentTime(int bd);
     void printDecodeError(int r);
     void showID3Tag(const char* tag, const char* val);
-    void unicode2utf8(char* buff, uint32_t len);
     size_t readAudioHeader(uint32_t bytes);
     int  read_WAV_Header(uint8_t* data, size_t len);
     int  read_FLAC_Header(uint8_t *data, size_t len);
     int  read_ID3_Header(uint8_t* data, size_t len);
     int  read_M4A_Header(uint8_t* data, size_t len);
     int  read_OGG_Header(uint8_t *data, size_t len);
+    int  sendOggFlacBytes(uint8_t* data, size_t len);
+    int  sendOggOpusBytes(uint8_t* data, size_t len);
     size_t process_m3u8_ID3_Header(uint8_t* packet);
     bool setSampleRate(uint32_t hz);
     bool setBitsPerSample(int bits);
     bool setChannels(int channels);
     bool setBitrate(int br);
     bool playChunk();
+    bool playChunk24();
+    bool configureI2SWidth(bool wide);
+    bool prepareFlacOutput();
+    int decodeFlacPcm(uint8_t* data,int* bytesLeft);
+    bool processExternalPcm();
     bool playSample(int16_t sample[2]) ;
+    uint32_t prepareSample(int16_t sample[2]);
+    void meterSample(const int16_t sample[2]);
     void playI2Sremains();
     int32_t Gain(int16_t s[2]);
     bool fill_InputBuf();
@@ -278,17 +318,14 @@ private:
     bool initializeDecoder();
     esp_err_t I2Sstart(uint8_t i2s_num);
     esp_err_t I2Sstop(uint8_t i2s_num);
-    void urlencode(char* buff, uint16_t buffLen, bool spacesOnly = false);
-    int16_t* IIR_filterChain0(int16_t iir_in[2], bool clear = false);
-    int16_t* IIR_filterChain1(int16_t* iir_in, bool clear = false);
-    int16_t* IIR_filterChain2(int16_t* iir_in, bool clear = false);
+    bool urlencode(char* buff, uint16_t buffLen, bool spacesOnly = false);
     inline void setDatamode(uint8_t dm){m_datamode=dm;}
     inline uint8_t getDatamode(){return m_datamode;}
     inline uint32_t streamavail(){ return _client ? _client->available() : 0;}
-    void IIR_calculateCoefficients(int8_t G1, int8_t G2, int8_t G3);
     bool ts_parsePacket(uint8_t* packet, uint8_t* packetStart, uint8_t* packetLength);
     void _computeVUlevel(int16_t sample[2]);
     static void connectTask(void* pvParams);
+    bool connectClient(const char* host,uint16_t port);
 
     //+++ W E B S T R E A M  -  H E L P   F U N C T I O N S +++
     uint16_t readMetadata(uint16_t b, bool first = false);
@@ -374,52 +411,27 @@ private:
     }
 
     int specialIndexOf (uint8_t* base, const char* str, int baselen, bool exact = false){
-        int result;  // seek for str in buffer or in header up to baselen, not nullterninated
-        if (strlen(str) > baselen) return -1; // if exact == true seekstr in buffer must have "\0" at the end
-        for (int i = 0; i < baselen - strlen(str); i++){
-            result = i;
-            for (int j = 0; j < strlen(str) + exact; j++){
-                if (*(base + i + j) != *(str + j)){
-                    result = -1;
-                    break;
-                }
+        const size_t textLen = strlen(str);
+        const size_t matchLen = textLen + (exact ? 1 : 0);
+        if(baselen < 0 || matchLen > size_t(baselen)) return -1;
+        for(size_t i = 0; i <= size_t(baselen) - matchLen; i++) {
+            size_t j = 0;
+            for(; j < matchLen; j++) {
+                if(base[i + j] != uint8_t(str[j])) break;
             }
-            if (result >= 0) break;
+            if(j == matchLen) return int(i);
         }
-        return result;
+        return -1;
     }
 
     // some other functions
-    size_t bigEndian(uint8_t* base, uint8_t numBytes, uint8_t shiftLeft = 8){
+    size_t bigEndian(const uint8_t* base, uint8_t numBytes, uint8_t shiftLeft = 8){
         size_t result = 0;
         if(numBytes < 1 or numBytes > 4) return 0;
         for (int i = 0; i < numBytes; i++) {
                 result += *(base + i) << (numBytes -i - 1) * shiftLeft;
         }
         return result;
-    }
-    bool b64encode(const char* source, uint16_t sourceLength, char* dest){
-        size_t size = base64_encode_expected_len(sourceLength) + 1;
-        char * buffer = (char *) malloc(size);
-        if(buffer) {
-            base64_encodestate _state;
-            base64_init_encodestate(&_state);
-            int len = base64_encode_block(&source[0], sourceLength, &buffer[0], &_state);
-            len = base64_encode_blockend((buffer + len), &_state);
-            memcpy(dest, buffer, strlen(buffer));
-            dest[strlen(buffer)] = '\0';
-            free(buffer);
-            return true;
-        }
-        return false;
-    }
-    size_t urlencode_expected_len(const char* source){
-        size_t expectedLen = strlen(source);
-        for(int i = 0; i < strlen(source); i++) {
-            if(isalnum(source[i])){;}
-            else expectedLen += 2;
-        }
-        return expectedLen;
     }
     void vector_clear_and_shrink(vector<char*>&vec){
         uint size = vec.size();
@@ -443,7 +455,7 @@ private:
   }
 
 private:
-    const char *codecname[9] = {"unknown", "WAV", "MP3", "AAC", "M4A", "FLAC", "OGG", "OGG FLAC", "OPUS"};
+    const char *codecname[10] = {"unknown", "WAV", "MP3", "AAC", "M4A", "FLAC", "OGG", "OGG FLAC", "OPUS", "AAC+"};
     enum : int { APLL_AUTO = -1, APLL_ENABLE = 1, APLL_DISABLE = 0 };
     enum : int { EXTERNAL_I2S = 0, INTERNAL_DAC = 1, INTERNAL_PDM = 2 };
     enum : int { FORMAT_NONE = 0, FORMAT_M3U = 1, FORMAT_PLS = 2, FORMAT_ASX = 3, FORMAT_M3U8 = 4};
@@ -463,13 +475,6 @@ private:
     const uint8_t volumetable[22]={   0,  1,  2,  3,  4 , 6 , 8, 10, 12, 14, 17,
                                      20, 23, 27, 30 ,34, 38, 43 ,48, 52, 58, 64}; //22 elements
 
-    typedef struct _filter{
-        float a0;
-        float a1;
-        float a2;
-        float b1;
-        float b2;
-    } filter_t;
 
     typedef struct _pis_array{
         int number;
@@ -480,6 +485,20 @@ private:
     WiFiClient            client;       // @suppress("Abstract class cannot be instantiated")
     WiFiClientSecure      clientsecure; // @suppress("Abstract class cannot be instantiated")
     WiFiClient*           _client = nullptr;
+    struct OggReceiverState {
+        std::atomic<bool> running{false}, stop{false}, eof{false};
+        std::atomic<bool> started{false};
+        std::atomic<const char*> error{nullptr};
+        std::atomic<uint32_t> lastInputMs{0}, fullRingWaits{0};
+        // Reset only after join. Framing belongs exclusively to the producer;
+        // streamReady belongs exclusively to the audio consumer.
+        OggIcyMetadata* icy=nullptr; // PSRAM mailbox; retained across pause/resume.
+        WiFiClient* connection=nullptr;
+        bool chunked=false, streamReady=false, extension=false, cr=false;
+        bool useDedicated=false; // Audio task selects once per connection.
+        uint32_t chunkRemaining=0, chunkValue=0;
+        uint8_t httpState=0, digits=0;
+    } m_oggReceiver;
     i2s_config_t          m_i2s_config = {}; // stores values for I2S driver
     i2s_pin_config_t      m_pin_config = {};
     std::vector<char*>    m_playlistContent; // m3u8 playlist buffer
@@ -487,15 +506,15 @@ private:
     std::vector<uint32_t> m_hashQueue;
     
     struct ConnectParams {
-      char *hostwoext = nullptr;
-      uint16_t port = 80;
-      Audio* instance = nullptr;
-      
-      ConnectParams(char* h, uint16_t p, Audio* a)
-        : hostwoext(h), port(p), instance(a) {}
+      WiFiClient* connection;
+      const char* host;
+      uint16_t port;
+      int32_t timeoutMs;
+      bool result=false;
+      std::atomic<bool> done{false};
+      ConnectParams(WiFiClient* c,const char* h,uint16_t p,int32_t timeout)
+        : connection(c),host(h),port(p),timeoutMs(timeout) {}
     };
-    volatile bool _connectionResult;
-    TaskHandle_t _connectTaskHandle = nullptr;
     
     const size_t    m_frameSizeWav  = 1024 * 8;
     const size_t    m_frameSizeMP3  = 1600;
@@ -509,9 +528,12 @@ private:
     char            m_lastHost[512];                // Store the last URL to a webstream
     char*           m_playlistBuff = NULL;          // stores playlistdata
     const uint16_t  m_plsBuffEntryLen = 256;        // length of each entry in playlistBuff
-    filter_t        m_filter[3];                    // digital filters
+    GraphicEq       m_graphicEq;                    // nine-band, fixed-size DSP state
     int             m_LFcount = 0;                  // Detection of end of header
     uint32_t        m_sampleRate=16000;
+    uint64_t        m_liveBitrateBytes=0, m_liveBitrateFrames=0;
+    uint32_t        m_liveBitrateRate=0, m_liveBitrateLastMs=0;
+    uint32_t        m_liveBitrateLastKbps=UINT32_MAX;
     uint32_t        m_bitRate=0;                    // current bitrate given fom decoder
     uint32_t        m_avr_bitrate = 0;              // average bitrate, median computed by VBR
     int             m_readbytes = 0;                // bytes read
@@ -519,27 +541,36 @@ private:
     int             m_controlCounter = 0;           // Status within readID3data() and readWaveHeader()
     int8_t          m_balance = 0;                  // -16 (mute left) ... +16 (mute right)
     uint8_t         m_vol=64;                       // volume
+    uint32_t        m_volumeGain=AudioSignal::masterGain(m_vol); // Q16 master gain
     uint8_t         m_bitsPerSample = 16;           // bitsPerSample
     uint8_t         m_channels = 2;
     uint8_t         m_i2s_num = I2S_NUM_0;          // I2S_NUM_0 or I2S_NUM_1
     uint8_t         m_playlistFormat = 0;           // M3U, PLS, ASX
+    uint8_t         m_aacDecodeErrorStreak = 0;
+    bool            m_aacSbrActive = false;
+    bool            m_aacPsActive = false;
+    uint32_t        m_m4aAacRate = 44100;
+    uint8_t         m_m4aAacChannels = 2;
     uint8_t         m_codec = CODEC_NONE;           //
     uint8_t         m_expectedCodec = CODEC_NONE;   // set in connecttohost (e.g. http://url.mp3 -> CODEC_MP3)
     uint8_t         m_expectedPlsFmt = FORMAT_NONE; // set in connecttohost (e.g. streaming01.m3u) -> FORMAT_M3U)
     uint8_t         m_filterType[2];                // lowpass, highpass
     uint8_t         m_streamType = ST_NONE;
     uint8_t         m_ID3Size = 0;                  // lengt of ID3frame - ID3header
-    int16_t         m_outBuff[2048*2];              // Interleaved L/R
+    int32_t*        m_outBuff24 = nullptr; // 16 KiB, PSRAM only, allocated for 24-bit FLAC.
+    bool            m_i2sWide = false;
+    int16_t         m_outBuff[2048*2];              // Decoded L/R; reused for packed stereo I2S output.
     int16_t         m_validSamples = 0;
     int16_t         m_curSample = 0;
     uint16_t        m_datamode = 0;                 // Statemaschine
     uint16_t        m_streamTitleHash = 0;          // remember streamtitle, ignore multiple occurence in metadata
+    uint16_t        m_streamUrlHash = 0;
     uint16_t        m_timeout_ms = 250;
     uint16_t        m_timeout_ms_ssl = 2700;
     uint8_t         m_flacBitsPerSample = 0;        // bps should be 16
     uint8_t         m_flacNumChannels = 0;          // can be read out in the FLAC file header
     uint32_t        m_flacSampleRate = 0;           // can be read out in the FLAC file header
-    uint16_t        m_flacMaxFrameSize = 0;         // can be read out in the FLAC file header
+    uint32_t        m_flacMaxFrameSize = 0;         // FLAC STREAMINFO stores this value in 24 bits
     uint16_t        m_flacMaxBlockSize = 0;         // can be read out in the FLAC file header
     uint32_t        m_flacTotalSamplesInStream = 0; // can be read out in the FLAC file header
     uint32_t        m_metaint = 0;                  // Number of databytes between metadata
@@ -573,13 +604,9 @@ private:
     float           m_audioCurrentTime = 0;
     uint32_t        m_audioDataStart = 0;           // in bytes
     size_t          m_audioDataSize = 0;            //
-    float           m_filterBuff[3][2][2][2];       // IIR filters memory for Audio DSP
     size_t          m_i2s_bytesWritten = 0;         // set in i2s_write() but not used
     size_t          m_file_size = 0;                // size of the file
     uint16_t        m_filterFrequency[2];
-    int8_t          m_gain0 = 0;                    // cut or boost filters (EQ)
-    int8_t          m_gain1 = 0;
-    int8_t          m_gain2 = 0;
 
     pid_array       m_pidsOfPMT;
     int16_t         m_pidOfAAC;

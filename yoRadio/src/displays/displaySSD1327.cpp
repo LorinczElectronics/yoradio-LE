@@ -22,7 +22,6 @@ DspCore::DspCore(): Adafruit_SSD1327(128, 128, &tw, I2C_RST/*, I2CFREQ_HZ*/) {}
 void DspCore::initDisplay() {
   tw.begin(I2C_SDA, I2C_SCL);
   if (!begin(SCREEN_ADDRESS)) {
-    Serial.println(F("SSD1327 allocation failed"));
     for (;;);
   }
   config.theme.background = TFT_BG;
@@ -34,7 +33,6 @@ void DspCore::initDisplay() {
   config.theme.clock      = TFT_LOGO;
   config.theme.clockbg    = DARK_GRAY;
   config.theme.rssi       = TFT_FG;
-  config.theme.weather    = ORANGE;
   config.theme.ip         = SILVER;
   config.theme.vol        = SILVER;
   config.theme.bitrate    = TFT_LOGO;

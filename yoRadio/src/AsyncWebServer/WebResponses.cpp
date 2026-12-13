@@ -21,6 +21,9 @@
 #include "ESPAsyncWebServer.h"
 #include "WebResponseImpl.h"
 #include "cbuf.h"
+#ifdef ESP32
+#include <esp_heap_caps.h>
+#endif
 
 // Since ESP8266 does not link memchr by default, here's its implementation.
 void* memchr(void* ptr, int ch, size_t count)
@@ -297,7 +300,16 @@ size_t AsyncAbstractResponse::_ack(AsyncWebServerRequest *request, size_t len, u
       outLen = ((_contentLength - _sentLength) > space)?space:(_contentLength - _sentLength);
     }
 
+#ifdef ESP32
+    // Response payload staging is CPU-accessed, not a DMA buffer. Keep it
+    // outside the internal heap needed by Wi-Fi/TCP and web bookkeeping.
+    // With PSRAM present, failure retries below without an internal fallback.
+    uint8_t *buf = psramFound()
+        ? static_cast<uint8_t*>(heap_caps_malloc(outLen+headLen, MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT))
+        : static_cast<uint8_t*>(malloc(outLen+headLen));
+#else
     uint8_t *buf = (uint8_t *)malloc(outLen+headLen);
+#endif
     if (!buf) {
       // os_printf("_ack malloc %d failed\n", outLen+headLen);
       return 0;

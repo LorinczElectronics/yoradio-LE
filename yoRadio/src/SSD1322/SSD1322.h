@@ -61,16 +61,18 @@ class Jamis_SSD1322 : public Adafruit_GFX {
     ~Jamis_SSD1322(void);
 
     boolean      begin(boolean reset=true, boolean periphBegin=true);
-    void         display(void);
+    void         display(bool force=false);
     void         clearDisplay(void);
     void         drawPixel(int16_t x, int16_t y, uint16_t color);
     virtual void drawFastHLine(int16_t x, int16_t y, int16_t w, uint16_t color);
     virtual void drawFastVLine(int16_t x, int16_t y, int16_t h, uint16_t color);
     void         ssd1322_command(uint8_t c);
     boolean      getPixel(int16_t x, int16_t y);
+    uint8_t      grayPixel(int16_t x, int16_t y) const;
     uint8_t      *getBuffer(void);
     void         oled_command(uint8_t c) { ssd1322_command(c); }
     void         invertDisplay(boolean flag);
+    void         setMasterCurrent(uint8_t value);
   private:
     inline void  SPIwrite(uint8_t d) __attribute__((always_inline));
     void         drawFastHLineInternal(int16_t x, int16_t y, int16_t w,
@@ -83,6 +85,10 @@ class Jamis_SSD1322 : public Adafruit_GFX {
     
     SPIClass    *spi;
     uint8_t     *buffer;
+    uint8_t* _lastSent=nullptr;
+    bool _sentValid=false;
+    uint8_t _masterCurrent=0x0F;
+    bool _panelAwake=true;
     int8_t       mosiPin    ,  clkPin    ,  dcPin    ,  csPin, rstPin;
 #if defined(SPI_HAS_TRANSACTION)
     SPISettings  spiSettings;

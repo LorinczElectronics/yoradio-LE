@@ -15,7 +15,6 @@
   config.theme.clock      = TFT_FG;
   config.theme.seconds    = TFT_FG;
   config.theme.clockbg    = TFT_BG;
-  config.theme.weather    = TFT_FG;
   config.theme.title1     = TFT_FG;
   config.theme.title2     = TFT_FG;
   config.theme.rssi       = TFT_FG;
