@@ -23,6 +23,8 @@
 
 The included [hardware configuration](yoRadio/myoptions.h) targets an **ESP32-WROVER with PSRAM**, an **SSD1322 OLED** and an **external I²S DAC**. Check the pin definitions against your wiring before flashing.
 
+[![yoRadio LE wiring diagram showing the ESP32-WROVER and its peripheral connections](assets/yoradio-le-photo-wiring.png)](assets/yoradio-le-photo-wiring.png)
+
 Open [yoRadio/yoRadio.ino](yoRadio/yoRadio.ino) in Arduino IDE. The [upstream flashing guide](https://github.com/e2002/yoradio/wiki/How-to-flash) covers the standard installation workflow.
 
 ## FLAC streaming setup
