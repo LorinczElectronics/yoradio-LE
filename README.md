@@ -8,7 +8,7 @@
 
 **Firmware version 1.0.0** · Based on upstream yoRadio v0.9.720.
 
-For detailed firmware changes, bug fixes, and development notes for this version, see the [yoRadio LE changes log](yoradio%20LE%20changes%20log.md).
+**Bug fixes and runtime improvements.** The yoRadio LE firmware was extensively reworked and extended with development support from OpenAI Codex. This release fixes issues in stream recovery, audio buffering, encoder controls, and display updates. It also reduces redundant FFT processing and batches I²S writes to lower playback overhead. See the [yoRadio LE changes log](yoradio%20LE%20changes%20log.md) for the full details.
 
 **Build the case yourself.** The [open-source enclosure design](#open-source-enclosure-design) includes the editable Fusion 360 project and STL files for 3D printing.
 
