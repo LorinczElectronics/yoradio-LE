@@ -8,16 +8,45 @@
 
 **Firmware version 1.0.0** · Based on upstream yoRadio v0.9.720.
 
-## What’s inside
+> [!IMPORTANT]
+> **PSRAM is required for the yoRadio LE reference build.** The firmware uses it for the audio input buffer and decoder workspaces. The recommended board is the **ESPressif ESP32-DevKitC-VE**, with **8 MB flash and 8 MB physical PSRAM**. For reliable FLAC and Ogg FLAC streaming, also build with the [32 KiB TCP receive window](#flac-streaming-setup).
 
-| | Feature | What you get |
-|:--:|:--|:--|
-| ◉ | **Now playing** | A 256 × 64 SSD1322 OLED layout with station and track information, plus live stream details when available. |
-| ▥ | **Audio visualization** | Switch between segmented stereo VU meters and an FFT spectrum display. |
-| ≋ | **Sound controls** | A new 9 band graphic equalizer for I²S playback. |
-| ▶ | **Streaming** | MP3, AAC, AAC+, AAC Stereo. FLAC, Ogg FLAC, Opus and HLS. FLAC streaming requires the [32 KiB TCP receive window](#flac-streaming-setup). |
-| ◈ | **Web player** | A teal browser interface for station selection, playback and volume, with stream diagnostics. |
-| ✦ | **Physical controls** | Rotary encoders and optional NeoPixel lighting, with the color adjustable from the web interface. |
+## What's new in yoRadio LE
+
+### Updated AAC decoding
+
+The updated decoder supports **AAC-LC, HE-AAC v1, and HE-AAC v2**. On HE-AAC stations, **Spectral Band Replication (SBR)** reconstructs the high-frequency portion of the audio that the previous decoder did not reproduce. This is especially useful on low-bitrate stations that use HE-AAC to preserve a wider audible frequency range. **HE-AAC v2** can also use **Parametric Stereo (PS)** to reconstruct stereo from a mono core when the stream carries that information.
+
+### Audio formats and streaming
+
+| Format | Playback support |
+| --- | --- |
+| **MP3** | MP3 internet radio and SD-card playback. |
+| **AAC / HE-AAC** | AAC-LC and HE-AAC radio streams, including SBR and Parametric Stereo where present. |
+| **Native FLAC** | FLAC internet radio and `.flac` files from SD, including **16-bit and 24-bit** audio up to **48 kHz**. |
+| **Ogg FLAC** | FLAC carried in an Ogg stream, with **16-bit or 24-bit** audio up to **48 kHz**. |
+| **Ogg Opus** | Mono and stereo Opus radio streams with **48 kHz, 16-bit PCM** output. Artist and title tags appear when the station provides them. |
+| **HLS** | Compatible `.m3u8` radio streams carrying AAC over **ADTS**, **MPEG-TS**, or **fragmented MP4 with AAC-LC**. |
+
+FLAC playback tops out at **48 kHz**. The Ogg decoder handles **FLAC** and **Opus**. Ogg Vorbis decoding is disabled in this build.
+
+### Audio controls and display
+
+- **Nine-band graphic equalizer** for I²S playback, with gain and stereo balance controls in the web player.
+- **16-band FFT spectrum** or **stereo VU meters** on the SSD1322 OLED. The web settings let you toggle visualization, switch between VU and FFT, and adjust segmented bars and peak markers.
+- **Live stream information** with codec and bitrate on the OLED and sample rate and bit depth in the web interface when available.
+
+| Graphic equalizer | Visualization settings |
+| :---: | :---: |
+| <a href="assets/equalizer.png"><img src="assets/equalizer.png" width="350" alt="Web equalizer with gain, balance, and nine frequency bands"></a> | <a href="assets/visualization-settings.png"><img src="assets/visualization-settings.png" width="350" alt="System settings showing Visualization, VU/FFT, Segmented bars, and Peaks toggles"></a> |
+
+### NeoPixel lighting for the rotary encoders
+
+The reference build uses **two addressable RGB rings with eight LEDs each**. Connect **GPIO12 → Ring 1 DI**, then **Ring 1 DO → Ring 2 DI**. The rings animate during startup and show movement as you turn the volume and station encoders. Use the web player's color picker or enter a hex color directly.
+
+<a href="assets/neopixel-settings.png"><img src="assets/neopixel-settings.png" width="350" alt="NeoPixel lighting panel with a color picker and hex color field"></a>
+
+**Arduino dependency.** For a NeoPixel-enabled build, install **Adafruit NeoPixel by Adafruit** in the Arduino IDE's **Library Manager**. The reference build uses **1.15.6**. The documented Arduino CLI build uses the bundled copy in `yoRadio/libraries/Adafruit_NeoPixel`. To build without the rings, set `NEOPIXEL_PIN` to `255` in `yoRadio/myoptions.h`.
 
 ## Reference hardware
 
