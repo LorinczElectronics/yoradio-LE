@@ -23,7 +23,7 @@ The updated decoder supports **AAC-LC, HE-AAC v1, and HE-AAC v2**. On HE-AAC sta
 | --- | --- |
 | **MP3** | MP3 internet radio and SD-card playback. |
 | **AAC** | AAC-LC, AAC+ and HE-AAC radio streams, including SBR and Parametric Stereo where present. |
-| **Native FLAC** | FLAC internet radio and `.flac` files from SD, including **16-bit and 24-bit** audio up to **48 kHz**. |
+| **FLAC** | FLAC internet radio and `.flac` files from SD, including **16-bit and 24-bit** audio up to **48 kHz**. |
 | **Ogg FLAC** | FLAC carried in an Ogg stream, with **16-bit or 24-bit** audio up to **48 kHz**. |
 | **Ogg Opus** | Mono and stereo Opus radio streams with **48 kHz, 16-bit PCM** output. Artist and title tags appear when the station provides them. |
 | **HLS** | Compatible `.m3u8` radio streams carrying AAC over **ADTS**, **MPEG-TS**, or **fragmented MP4 with AAC-LC**. |
