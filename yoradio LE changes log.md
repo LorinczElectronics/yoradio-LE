@@ -34,9 +34,9 @@ The `le-visualizer` Preferences namespace stores spectrum selection, segmented b
 Build/upload the firmware, then upload yoRadio/data/www/options.html.gz through /webboard and hard-refresh the settings page. Other web assets are unchanged. No settings reset is needed. Compilation and all device testing are left to the owner, including VU/FFT switching, stopped playback, station/rate changes, web interaction, preference persistence and sustained playback. No build or device-test success is claimed.
 
 
-#### Vitesco web typography
+#### Roman LE font
 
-The web UI uses Vitesco Roman (400) and Bold (700), including inputs and IR controls. Local WOFF files were derived from the supplied VitescoFont TTFs using fontTools, retaining supported Latin/Central European/Cyrillic characters and common punctuation, currency and arrows. Originals are unchanged. Heavy is not shipped to save SPIFFS space. Upload vitesco-roman.woff, vitesco-bold.woff, style.css.gz and ir.css.gz via /webboard, then hard-refresh. No firmware rebuild is required. All local www assets total approximately 148 KB, before filesystem overhead and user data; actual device free space depends on existing files.
+The web UI uses Roman LE font in regular (400) and bold (700) weights, including inputs and IR controls. Local WOFF files were derived from the original source TTFs using fontTools, retaining supported Latin/Central European/Cyrillic characters and common punctuation, currency and arrows. Originals are unchanged. Heavy is not shipped to save SPIFFS space. Upload the regular and bold font files, style.css.gz and ir.css.gz via /webboard, then hard-refresh. No firmware rebuild is required. All local www assets total approximately 148 KB, before filesystem overhead and user data; actual device free space depends on existing files.
 
 
 #### Maestro volume dialog
@@ -46,7 +46,7 @@ SSD1322 volume mode restores the Maestro speaker artwork, decorative frame, step
 
 #### Roman-only webfont storage recovery
 
-The web UI now loads only Vitesco Roman; headings/buttons use browser-synthesized bold. The reduced Roman WOFF retains Latin/Central European letters (including Romanian and Hungarian) and common punctuation. Unsupported scripts fall back to system fonts. The obsolete vitesco-bold.woff is removed from the local web package. On boot after SPIFFS mounts, firmware removes only /www/vitesco-bold.woff if present, logging success/failure; playlist, Wi-Fi, settings and other web files are untouched by this cleanup. Firmware rebuild/upload is needed to perform this device-side cleanup. Then upload reduced vitesco-roman.woff and style.css.gz, plus current options.html.gz/script.js.gz/player.html.gz as needed. Compilation/device testing remain with the owner.
+The web UI now loads only the Roman LE font; headings/buttons use browser-synthesized bold. The reduced Roman WOFF retains Latin/Central European letters (including Romanian and Hungarian) and common punctuation. Unsupported scripts fall back to system fonts. The obsolete legacy bold font file is removed from the local web package. On boot after SPIFFS mounts, firmware removes only the legacy bold font file in /www if present, logging success/failure; playlist, Wi-Fi, settings and other web files are untouched by this cleanup. Firmware rebuild/upload is needed to perform this device-side cleanup. Then upload the reduced regular font file and style.css.gz, plus current options.html.gz/script.js.gz/player.html.gz as needed. Compilation/device testing remain with the owner.
 
 
 #### Dedicated encoder roles
@@ -321,9 +321,9 @@ Current audio library, stream/decoder/PCM/DMA sizes, DMA configuration and batch
 
 ##### System web fonts (2026-12-09)
 
-Replaced Vitesco font-family declarations in style.css.gz and ir.css.gz with Arial, Helvetica, sans-serif; removed the downloadable @font-face declaration and Vitesco asset from PSRAM cache registration. Local web WOFF asset (22044 bytes) backed up and removed; original shared source font folder left untouched. Firmware no longer caches this font even if the old WOFF file remains on device flash. Reclaims about22 KB PSRAM after firmware reboot and avoids future font transfers; does not materially recover internal network RAM or establish a FLAC fix. User must upload firmware plus both CSS gz files, reboot after upload, and may delete /www/vitesco-roman.woff from radio file manager to reclaim flash. Source/gzip-content checks only; compilation/testing left to user. Current live PSRAM before upload3734548 bytes (about3.56 MiB,89% of4 MiB), internal8-bit free71728 largest55284.
+Replaced Roman LE font-family declarations in style.css.gz and ir.css.gz with Arial, Helvetica, sans-serif; removed the downloadable @font-face declaration and Roman LE font asset from PSRAM cache registration. Local web WOFF asset (22044 bytes) backed up and removed; original shared source font folder left untouched. Firmware no longer caches this font even if the old WOFF file remains on device flash. Reclaims about22 KB PSRAM after firmware reboot and avoids future font transfers; does not materially recover internal network RAM or establish a FLAC fix. User must upload firmware plus both CSS gz files, reboot after upload, and may delete the legacy Roman LE font file in /www from radio file manager to reclaim flash. Source/gzip-content checks only; compilation/testing left to user. Current live PSRAM before upload3734548 bytes (about3.56 MiB,89% of4 MiB), internal8-bit free71728 largest55284.
 
-Font-change reversal (2026-12-09): User chose to keep focus on stream delivery because the font uses PSRAM. Restored both CSS assets, the WOFF and its cache entry from the immediately preceding backup. Vitesco remains enabled; no font-related firmware/web update is required. Earlier TLS/network/cache fixes remain intact.
+Font-change reversal (2026-12-09): User chose to keep focus on stream delivery because the font uses PSRAM. Restored both CSS assets, the WOFF and its cache entry from the immediately preceding backup. The Roman LE font remains enabled; no font-related firmware/web update is required. Earlier TLS/network/cache fixes remain intact.
 
 
 ##### Dedicated Ogg-FLAC receiver (2026-12-09)
@@ -336,7 +336,7 @@ Input ring read/write pointers now use acquire/release single-producer/single-co
 
 Stop/pause/redirect paths request receiver exit and wait for its release acknowledgement before resetting/freeing the reader, input memory or socket. Worker self-deletes and never calls stopSong or audio callbacks. Pause keeps HTTP framing/ring state for resume. Task-allocation failure produces an explicit error. No task handle is reused after deletion. Short diagnostic counter critical sections protect cross-core interval aggregation; no TLS read, PCM write, allocation or memory copy is held under the timing spinlock. Diagnostic receiver state/core/stack/full-ring waits and separate producer wait timing added; phase percentages can overlap across cores.
 
-Scope: Ogg-FLAC live streams with normal Ogg metadata. Legacy inline ICY metadata streams retain the original audio-task receive path, pinned per connection so legacy metadata flag changes cannot switch framing ownership mid-stream. MP3/AAC/native FLAC/local files/web-file paths unchanged. Both target stations were previously observed as Ogg-FLAC; active mode must be confirmed on-device in the new report. Vitesco, web caching, TLS PSRAM policy and connection-worker fixes retained.
+Scope: Ogg-FLAC live streams with normal Ogg metadata. Legacy inline ICY metadata streams retain the original audio-task receive path, pinned per connection so legacy metadata flag changes cannot switch framing ownership mid-stream. MP3/AAC/native FLAC/local files/web-file paths unchanged. Both target stations were previously observed as Ogg-FLAC; active mode must be confirmed on-device in the new report. The Roman LE font, web caching, TLS PSRAM policy and connection-worker fixes retained.
 
 Source/SDK API and concurrency/lifecycle review only. No compilation, unit/performance or hardware tests; user handles compilation/testing/upload. New task costs about6KiB internal stack plus task bookkeeping; actual skipping/throughput effect unmeasured pending upload. Firmware-only update; no www changes. Source diffs saved under local dedicated-receiver directory.
 
@@ -368,7 +368,7 @@ SSD1322 badge widened from22x22 at234,40 to28x22 at228,40, retaining its right e
 
 #### LE webfont asset naming
 
-Renamed active data/www/vitesco-roman.woff to le-roman.woff without changing font bytes. style.css.gz and ir.css.gz now use CSS family LE and the LE URL; PSRAM asset cache uses new filename. Startup migrates old SPIFFS Roman filename if new is absent; removes superseded duplicate only when a nonempty new font already exists. Legacy bold cleanup retains its historical filename. Shared original VitescoFont source TTFs are preserved. Rebuild/upload firmware and upload style.css.gz, ir.css.gz and le-roman.woff, then reboot/reload. Compilation and device testing remain with owner.
+Renamed the active Roman LE font asset to le-roman.woff without changing font bytes. style.css.gz and ir.css.gz now use CSS family LE and the LE URL; PSRAM asset cache uses new filename. Startup migrates old SPIFFS Roman filename if new is absent; removes superseded duplicate only when a nonempty new font already exists. Legacy bold cleanup retains its historical filename. Shared original source TTFs are preserved. Rebuild/upload firmware and upload style.css.gz, ir.css.gz and le-roman.woff, then reboot/reload. Compilation and device testing remain with owner.
 
 
 #### Preserve wide badge on VU/FFT transitions
