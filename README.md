@@ -10,6 +10,8 @@
 
 For detailed firmware changes, bug fixes, and development notes for this version, see the [yoRadio LE changes log](yoradio%20LE%20changes%20log.md).
 
+**Build the case yourself.** The [open-source enclosure design](#open-source-enclosure-design) includes the editable Fusion 360 project and STL files for 3D printing.
+
 > [!IMPORTANT]
 > **PSRAM is required for the yoRadio LE reference build.** The firmware uses it for the audio input buffer and decoder workspaces. The recommended board is the [**ESPressif ESP32-DevKitC-VE Wrover**](https://www.espressif.com/en/products/devkits/esp32-devkitc), with **8 MB flash and 8 MB physical PSRAM**. For reliable FLAC and Ogg FLAC streaming, also build with the [32 KiB TCP receive window](#flac-streaming-setup).
 
@@ -59,6 +61,15 @@ The included [hardware configuration](yoRadio/myoptions.h) targets an **ESP32-WR
 [![yoRadio LE wiring diagram showing the ESP32-WROVER and its peripheral connections](assets/yoradio-le-photo-wiring.png)](assets/yoradio-le-photo-wiring.png)
 
 Open [yoRadio/yoRadio.ino](yoRadio/yoRadio.ino) in Arduino IDE. The [upstream flashing guide](https://github.com/e2002/yoradio/wiki/How-to-flash) covers the standard installation workflow.
+
+## Open-source enclosure design
+
+The yoRadio LE case design is available for builders to adapt and 3D print. The files are in the [LE Case folder](LE%20Case).
+
+| File format | Use |
+| --- | --- |
+| [Fusion 360 project (`.f3z`)](LE%20Case/STL/YoRadio_LE.f3z) | Open and edit the enclosure assembly in Autodesk Fusion. |
+| [Printable parts (`.stl`)](LE%20Case/STL) | Import the case, feet, IR holder, and RGB LED diffuser into your slicer. |
 
 ## FLAC streaming setup
 
