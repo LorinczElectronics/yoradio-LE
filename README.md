@@ -13,7 +13,7 @@
 
 ## What's new in yoRadio LE
 
-### Updated AAC decoding
+### Updated audio decoding
 
 The updated decoder supports **AAC-LC, HE-AAC v1, and HE-AAC v2**. On HE-AAC stations, **Spectral Band Replication (SBR)** reconstructs the high-frequency portion of the audio that the previous decoder did not reproduce. This is especially useful on low-bitrate stations that use HE-AAC to preserve a wider audible frequency range. **HE-AAC v2** can also use **Parametric Stereo (PS)** to reconstruct stereo from a mono core when the stream carries that information.
 
