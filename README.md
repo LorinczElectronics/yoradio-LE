@@ -23,6 +23,10 @@
 
 The included [hardware configuration](yoRadio/myoptions.h) targets an **ESP32-WROVER with PSRAM**, an **SSD1322 OLED** and an **external I²S DAC**. Check the pin definitions against your wiring before flashing.
 
+**Recommended board to buy:** Espressif **ESP32-DevKitC-VE**, with an **ESP32-WROVER-E**, **8 MB flash**, and **8 MB physical PSRAM**. Match the complete part number when ordering. If using an expansion carrier, check its socket spacing and pin labels against the development board. [Espressif board specifications](https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32/esp32-devkitc/user_guide.html) · [DigiKey listing](https://www.digikey.com/en/products/detail/espressif-systems/ESP32-DEVKITC-VE/12091812)
+
+The classic ESP32 maps up to **4 MiB** of PSRAM into its normal address space. The radio's **Free PSRAM** diagnostic reports what is currently free in that mapped heap, so a reading near 4 MiB is expected on an 8 MiB board. [Espressif PSRAM FAQ](https://docs.espressif.com/projects/esp-faq/en/latest/software-framework/storage/psram.html)
+
 [![yoRadio LE wiring diagram showing the ESP32-WROVER and its peripheral connections](assets/yoradio-le-photo-wiring.png)](assets/yoradio-le-photo-wiring.png)
 
 Open [yoRadio/yoRadio.ino](yoRadio/yoRadio.ino) in Arduino IDE. The [upstream flashing guide](https://github.com/e2002/yoradio/wiki/How-to-flash) covers the standard installation workflow.
