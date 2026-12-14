@@ -4046,8 +4046,11 @@ void Audio::processOggWebStream() {
     const bool wideFlac=m_codec==CODEC_OGG_FLAC && m_flacBitsPerSample==24;
     const size_t filled=InBuff.bufferFilled();
     oggBufferNow.store(filled);
-    const size_t target=(wideFlac?256:rx.icy?96:32)*1024u;
-    const size_t prefill=min(target,InBuff.usableCapacity()/2);
+    const size_t capacity=InBuff.usableCapacity();
+    const size_t target=(wideFlac?512:rx.icy?96:32)*1024u;
+    // Wide Ogg FLAC can use more of the existing PSRAM ring for prefill.
+    const size_t prefillLimit=wideFlac?capacity/4*3:capacity/2;
+    const size_t prefill=min(target,prefillLimit);
     if((rx.icy || wideFlac) && rx.streamReady && !filled && !m_oggFlac->ready && !rx.eof.load()) {
         rx.streamReady=false;oggRebuffers.fetch_add(1);oggBufferMin.store(0);
         if(!oggStarving){oggStarvations.fetch_add(1);oggStarving=true;}

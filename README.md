@@ -6,7 +6,7 @@
 
 **yoRadio LE is a heavily reworked fork of yoRadio v0.9.720 for ESP32-WROVER.** It reworks audio decoding, stream buffering, and the user interface. Larger audio buffers and decoder workspaces use **PSRAM**, while playback, networking, and visualization tasks are redistributed across the ESP32’s two cores to support more demanding streams. Supported formats include **HE-AAC v1/v2, 24-bit native and Ogg FLAC, Ogg Opus, and AAC over HLS**. LE also adds a **16-band FFT display**, a **nine-band graphic EQ**, a redesigned **volume control**, and web-controlled **NeoPixel lighting** for both rotary encoders.
 
-**Firmware version on main: 1.0.1.** Based on upstream yoRadio v0.9.720.
+**Firmware version on main: 1.0.2.** Based on upstream yoRadio v0.9.720.
 
 [Watch the yoRadio LE presentation on YouTube](https://youtu.be/2noZidII9KM)
 
