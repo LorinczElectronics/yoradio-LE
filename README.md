@@ -40,6 +40,8 @@ FLAC playback tops out at **48 kHz**. The Ogg decoder handles **FLAC** and **Opu
 - **16-band FFT spectrum** or **stereo VU meters** on the SSD1322 OLED. The web settings let you toggle visualization, switch between VU and FFT, and adjust segmented bars and peak markers.
 - **Live stream information** with codec and bitrate on the OLED and sample rate and bit depth in the web interface when available.
 
+[![Six photos of the yoRadio LE OLED showing the FFT spectrum, stereo VU meters, nine-band EQ, volume control, display and lighting settings, and standby clock](assets/yoradio-le-display-features.jpg)](assets/yoradio-le-display-features.jpg)
+
 | Graphic equalizer | Visualization settings |
 | :---: | :---: |
 | <a href="assets/equalizer.png"><img src="assets/equalizer.png" width="350" alt="Web equalizer with gain, balance, and nine frequency bands"></a> | <a href="assets/visualization-settings.png"><img src="assets/visualization-settings.png" width="350" alt="System settings showing Visualization, VU/FFT, Segmented bars, and Peaks toggles"></a> |
