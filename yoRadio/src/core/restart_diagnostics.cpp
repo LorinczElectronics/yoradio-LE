@@ -2,6 +2,10 @@
 #include "web_file_guard.h"
 #include "tls_memory.h"
 #include <esp_heap_caps.h>
+#include <esp_flash.h>
+#if CONFIG_SPIRAM
+#include <esp_psram.h>
+#endif
 #include "options.h"
 #include "restart_diagnostics.h"
 #include "config.h"
@@ -104,6 +108,28 @@ String report() {
   String text; text.reserve(3500);
   text="yoRadio LE restart diagnostics\n\nCURRENT BOOT\n";
   text+=bootRecord;
+#ifdef ARDUINO_FQBN
+  text+="\nArduino board target: " ARDUINO_FQBN "\n";
+#elif defined(ARDUINO_BOARD)
+  text+="\nArduino board target: " ARDUINO_BOARD "\n";
+#endif
+  text+="ESP32 chip model: "+String(ESP.getChipModel())+"; revision: "+String(ESP.getChipRevision())+"\n";
+#if CONFIG_IDF_TARGET_ESP32
+  text+="Module variant: check the physical module marking for the exact part number\n";
+#endif
+  uint32_t flashBytes=0;
+  if (esp_flash_get_physical_size(esp_flash_default_chip,&flashBytes)==ESP_OK && flashBytes) {
+    text+="Detected flash: "+String(flashBytes)+" bytes ("+String(flashBytes/1048576.0f,2)+" MiB)\n";
+  } else text+="Detected flash: unavailable\n";
+#if CONFIG_SPIRAM
+  const size_t psramBytes=esp_psram_get_size();
+  if (psramBytes) {
+    text+="Detected PSRAM: "+String(psramBytes)+" bytes ("+String(psramBytes/1048576.0f,2)+" MiB)\n";
+  } else text+="Detected PSRAM: unavailable (not initialized)\n";
+#else
+  text+="Detected PSRAM: disabled in this build\n";
+#endif
+  text+="PSRAM heap capacity: "+String(ESP.getPsramSize())+" bytes\n";
   text+="\nUptime: "+String(millis()/1000)+" seconds\n";
 #if configGENERATE_RUN_TIME_STATS && CONFIG_FREERTOS_RUN_TIME_STATS_USING_ESP_TIMER && !CONFIG_FREERTOS_SMP
   if (cpuSampleReady.load()) {

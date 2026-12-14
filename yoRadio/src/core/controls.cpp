@@ -272,7 +272,9 @@ void encodersLoop(yoEncoder *enc, bool first){
     waitingForStations=false;
     pendingStationDelta=0;
     const long delta=enc->takeRelativeChange();
-    if (delta) display.tryPutRequest(first ? MENUADJUST : MENUSELECT, constrain(delta, -32L, 32L));
+    if (delta && display.tryPutRequest(first ? MENUADJUST : MENUSELECT, constrain(delta, -32L, 32L))) {
+      NeoPixels::rotateRing(!first,delta>0);
+    }
     return;
   }
 #endif
