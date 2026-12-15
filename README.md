@@ -90,25 +90,6 @@ The yoRadio LE case design is available for builders to adapt and 3D print. The 
 | [Printable parts (`.stl`)](LE%20Case/STL) | Import the case, feet, IR holder, and RGB LED diffuser into your slicer. |
 | [Illustrated bill of materials (`.xlsx`)](LE%20Case/STL/YoRadio_LE_BOM.xlsx) | See part images and quantities for one radio, including the enclosure, electronics, and mounting hardware. |
 
-## FLAC streaming setup
-
-> [!IMPORTANT]
-> For reliable FLAC and Ogg FLAC playback, build and flash yoRadio LE with a **32 KiB (32768-byte) lwIP TCP receive window**. This gives higher-bitrate streams more room to absorb uneven delivery over Wi-Fi.
-
-1. Install **esp32 by Espressif Systems 3.3.13** in Arduino Boards Manager. This is the version used by the ESP32-WROVER reference build.
-2. Prepare a separate ESP32 SDK for that core version. In the [Espressif Arduino library builder](https://documentation.espressif.com/projects/arduino-esp32/en/latest/lib_builder.html), set the following in the ESP32 build configuration and rebuild the static libraries. Use the resulting SDK directory containing the `esp32/` subdirectory, including its rebuilt lwIP library and matching configuration headers. Editing only `sdkconfig.h` or `myoptions.h` leaves the precompiled lwIP library at its original setting.
-
-   ```ini
-   CONFIG_LWIP_TCP_WND_DEFAULT=32768
-   ```
-
-3. From the repository root, point Arduino CLI at the custom SDK. Replace `C:\path\to\custom-sdk` with its actual path. Run this with the Arduino CLI configuration that sees your installed ESP32 core.
-
-   ```powershell
-   arduino-cli compile --clean --fqbn "esp32:esp32:esp32wrover:UploadSpeed=115200,PartitionScheme=min_spiffs" --build-property "compiler.sdk.path=C:\path\to\custom-sdk" --libraries "./yoRadio/libraries" --output-dir "./build" "./yoRadio"
-   ```
-
-4. Flash the resulting firmware. Start a FLAC station and open `http://<radio-ip>/diagnostics.txt`. Check for **Compiled TCP receive window: 32768** and verify that the station plays without repeated buffering. The diagnostic reports the build setting, so use the matching rebuilt lwIP library from step 2.
 
 ## Credits and license
 
