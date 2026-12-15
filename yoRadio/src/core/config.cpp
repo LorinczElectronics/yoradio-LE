@@ -552,6 +552,7 @@ void Config::resetSystem(const char *val, uint8_t clientId){
     return;
   }
   if (strcmp(val, "timezone") == 0) {
+    setTimezoneRule(nullptr);
     saveValue(&store.tzHour, (int8_t)2, false);
     saveValue(&store.tzMin, (int8_t)0, false);
     saveValue(store.sntp1, "pool.ntp.org", 35, false);
@@ -978,11 +979,53 @@ bool Config::saveWifi() {
   return true;
 }
 
+namespace {
+constexpr char defaultTimezone[] = "EET-2EEST,M3.5.0/3,M10.5.0/4";
+constexpr char timezoneNamespace[] = "le-timezone";
+constexpr char timezoneKey[] = "posix-tz";
+
+bool validTimezoneRule(const char* rule) {
+  constexpr char letters[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
+  if (!rule || !*rule || strlen(rule) > 95 ||
+      rule[strspn(rule, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789<>+-:.,/")])
+    return false;
+  const char* offset = rule + strspn(rule, letters);
+  if (*rule == '<') {
+    const char* close = strchr(rule, '>');
+    if (!close || close - rule < 4) return false;
+    offset = close + 1;
+  } else if (offset - rule < 3) {
+    return false;
+  }
+  if (*offset == '-' || *offset == '+') ++offset;
+  if (*offset < '0' || *offset > '9') return false;
+  const char* transition = strchr(offset, ',');
+  if (!transition) return !strpbrk(offset, "./");
+  const char* end = strchr(transition + 1, ',');
+  return end && end > transition + 1 && end[1] && !strchr(end + 1, ',');
+}
+}
+
+String Config::timezoneRule() const {
+  Preferences prefs;
+  if (!prefs.begin(timezoneNamespace, true)) return defaultTimezone;
+  const String saved = prefs.getString(timezoneKey, defaultTimezone);
+  return validTimezoneRule(saved.c_str()) ? saved : String(defaultTimezone);
+}
+
+bool Config::setTimezoneRule(const char* rule) {
+  if (rule && !validTimezoneRule(rule)) return false;
+  Preferences prefs;
+  if (!prefs.begin(timezoneNamespace, false)) return false;
+  if (!rule) return !prefs.isKey(timezoneKey) || prefs.remove(timezoneKey);
+  return prefs.getString(timezoneKey, defaultTimezone) == rule ||
+         prefs.putString(timezoneKey, rule) == strlen(rule);
+}
+
 void Config::setTimeConf(){
-  // POSIX offsets have reversed signs. EU transitions occur at 01:00 UTC:
-  // last Sunday of March at 03:00 EET, October at 04:00 EEST.
+  const String rule = timezoneRule();
   sntp_set_time_sync_notification_cb(TimeKeeper::onTimeSync);
-  configTzTime("EET-2EEST,M3.5.0/3,M10.5.0/4",
+  configTzTime(rule.c_str(),
                store.sntp1[0] ? store.sntp1 : "pool.ntp.org",
                store.sntp2[0] ? store.sntp2 : nullptr);
 }

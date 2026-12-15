@@ -211,6 +211,8 @@ class Config {
     bool initNetwork();
     bool saveWifi();
     void setTimeConf();
+    String timezoneRule() const;
+    bool setTimezoneRule(const char* rule);
     bool saveWifiFromNextion(const char* post);
     void setSmartStart(uint8_t ss);
 #if DSP_MODEL==DSP_SSD1322

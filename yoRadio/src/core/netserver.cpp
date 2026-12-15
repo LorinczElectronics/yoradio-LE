@@ -354,9 +354,14 @@ void NetServer::processQueue(){
         used+=(size_t)middle;
         used=appendJsonEscaped(wsBuf,sizeof(wsBuf),used,config.store.sntp2);
         if (used>=sizeof(wsBuf)) { strlcpy(wsBuf,"{}",sizeof(wsBuf)); break; }
-        int tail=snprintf(wsBuf+used,sizeof(wsBuf)-used,"\",\"timeint\":%d,\"timeintrtc\":%d}",
+        int tail=snprintf(wsBuf+used,sizeof(wsBuf)-used,"\",\"timeint\":%d,\"timeintrtc\":%d,\"timezone\":\"",
           config.store.timeSyncInterval,config.store.timeSyncIntervalRTC);
-        if (tail<0 || (size_t)tail>=sizeof(wsBuf)-used) strlcpy(wsBuf,"{}",sizeof(wsBuf));
+        if (tail<0 || (size_t)tail>=sizeof(wsBuf)-used) { strlcpy(wsBuf,"{}",sizeof(wsBuf)); break; }
+        used+=(size_t)tail;
+        const String timezone = config.timezoneRule();
+        used=appendJsonEscaped(wsBuf,sizeof(wsBuf),used,timezone.c_str());
+        if (used+2>=sizeof(wsBuf)) strlcpy(wsBuf,"{}",sizeof(wsBuf));
+        else strlcpy(wsBuf+used,"\"}",sizeof(wsBuf)-used);
         break;
       }
       case GETCONTROLS:   snprintf (wsBuf, sizeof(wsBuf), "{\"irtl\":%d,\"skipup\":%d}",

@@ -87,6 +87,14 @@ bool CommandHandler::exec(const char *command, const char *value, uint8_t cid) {
   if (strEquals(command, "abuff")){ long v; if(parseNumber(value,5,14,v)) config.saveValue(&config.store.abuff,static_cast<uint16_t>(v)); return true; }
   if (strEquals(command, "watchdog")){ long v; if(parseNumber(value,0,1,v)) config.saveValue(&config.store.watchdog,static_cast<bool>(v)); return true; }
   
+  if (strEquals(command, "timezone")) {
+    if (config.setTimezoneRule(value)) {
+      config.setTimeConf();
+      timekeeper.requestSync();
+    }
+    netserver.requestOnChange(GETTIMEZONE, cid);
+    return true;
+  }
   if (strEquals(command, "sntp2"))      { config.saveValue(config.store.sntp2,value,35); config.setTimeConf(); timekeeper.requestSync(); return true; }
   if (strEquals(command, "sntp1"))      { config.setSntpOne(value); return true; }
   if (strEquals(command, "timeint")) {
