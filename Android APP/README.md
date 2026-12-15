@@ -6,4 +6,4 @@ The **yoRadio Android app** is a container for the radio’s built-in web interf
 - **Reload** refreshes the web interface or retries the connection.
 - **Wi-Fi Setup** joins the radio’s temporary `yoRadioAP` hotspot and opens its setup page so you can connect the radio to your home Wi-Fi.
 
-<img src="app-screenshot.jpg" width="360" alt="yoRadio Android app showing the three top buttons, playback controls, volume slider, and station list">
+<img src="App%20screenshot.jpg" width="360" alt="yoRadio Android app showing the three top buttons, playback controls, volume slider, and station list">
