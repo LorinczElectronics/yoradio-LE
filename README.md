@@ -88,7 +88,7 @@ The yoRadio LE case design is available for builders to adapt and 3D print. The 
 | --- | --- |
 | [Fusion 360 project (`.f3z`)](LE%20Case/STL/YoRadio_LE.f3z) | Open and edit the enclosure assembly in Autodesk Fusion. |
 | [Printable parts (`.stl`)](LE%20Case/STL) | Import the case, feet, IR holder, and RGB LED diffuser into your slicer. |
-| [Bill of materials (`.xlsx`)](LE%20Case/STL/YoRadio_LE_BOM.xlsx) | See part images and quantities for one radio, including the enclosure, electronics, and mounting hardware. |
+| [Bill of materials (`.xlsx`)](LE%20Case/STL/YoRadio_LE_BOM.xlsx) | See part quantities for one radio, including the enclosure, electronics, and mounting hardware. |
 
 
 ## Credits and license
