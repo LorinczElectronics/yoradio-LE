@@ -17,6 +17,18 @@
 > [!IMPORTANT]
 > **PSRAM is required for the yoRadio LE reference build.** The firmware uses it for the audio input buffer and decoder workspaces. The recommended board is the [**ESPressif ESP32-DevKitC-VE Wrover**](https://www.espressif.com/en/products/devkits/esp32-devkitc), with minimum **4 MB flash and 4 MB physical PSRAM**. For reliable FLAC and Ogg FLAC streaming, also build with the [32 KiB TCP receive window](#flac-streaming-setup).
 
+## yoRadio Android app
+
+The **yoRadio Android app** is a container for the radio’s built-in web interface. It makes yoRadio easier to launch, control, and configure from an Android phone. The interface uses a black background with teal accents and shows the current station and track, playback controls, volume, and the station list.
+
+- **Address** saves the radio’s IP address or local URL so you can open it again straight from the app.
+- **Reload** refreshes the web interface or retries the connection.
+- **Wi-Fi Setup** joins the radio’s temporary `yoRadioAP` hotspot and opens its setup page so you can connect the radio to your home Wi-Fi.
+
+[Android app source and installation files](Android%20APP)
+
+<img src="Android%20APP/App%20screenshot.jpg" width="360" alt="yoRadio Android app showing the three top buttons, playback controls, volume slider, and station list">
+
 ## What's new in yoRadio LE
 
 ### Updated audio decoding
